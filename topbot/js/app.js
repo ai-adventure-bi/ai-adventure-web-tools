@@ -340,6 +340,10 @@ function buildSavedTopExportGeometry(recipe) {
 async function downloadSavedTopStl(top, classroom) {
   top = await sharedRequest('adminTop',{topCode:top.topCode});
   if (top.trashed) throw new Error('This top has been moved to Trash.');
+  downloadTopRecipeStl(top, classroom);
+}
+
+function downloadTopRecipeStl(top, classroom) {
   const geometry =
     buildSavedTopExportGeometry(top.recipe);
 
@@ -2140,6 +2144,9 @@ randomiseStartupTop();
 studio.sync();
 
 void mountAccountSaves({
+  downloadPrintJob: job => downloadTopRecipeStl({
+    recipe:job.recipe, filament:job.filament, studentName:job.student_name, topCode:job.id.slice(0,8)
+  }, {schoolName:job.class_name}),
   readDesign: () => ({recipe:validate(JSON.parse(editor.value)), filament:filamentChoice.value}),
   openDesign: design => {
     const recipe = validate(design.recipe);

@@ -28,10 +28,14 @@ export const topbotDesigns = sqliteTable('topbot_designs', {
   title: text('title').notNull(),
   filament: text('filament').notNull(),
   recipe: text('recipe').notNull(),
-  created: integer('created').notNull()
+  created: integer('created').notNull(),
+  queuedAt: integer('queued_at'),
+  printedAt: integer('printed_at'),
+  printedBy: text('printed_by')
 }, table => [
   primaryKey({columns: [table.ownerId, table.id]}),
-  index('topbot_designs_by_owner_class').on(table.ownerId, table.classId, table.created, table.id)
+  index('topbot_designs_by_owner_class').on(table.ownerId, table.classId, table.created, table.id),
+  index('topbot_designs_by_class_queue').on(table.classId, table.queuedAt, table.ownerId, table.id)
 ]);
 
 export const studioPolicyHistory = sqliteTable('studio_policy_history', {

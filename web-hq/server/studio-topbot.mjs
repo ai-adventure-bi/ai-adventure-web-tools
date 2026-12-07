@@ -5,7 +5,7 @@ export const topbotRoute = path => path.match(endpoint);
 
 export async function studioTopbot({req, url, match, env, user, db, json, fail, body, limit}) {
   if (env.STUDIO_TOPBOT_ACCOUNTS !== '1') return json({enabled: false});
-  if (req.method === 'GET' && !match[1] && url.searchParams.get('status') === '1') return json({enabled:true, signedIn:Boolean(user)});
+  if (req.method === 'GET' && !match[1] && url.searchParams.get('status') === '1') return json({enabled:true, signedIn:Boolean(user), staff:Boolean(user && user.role!=='student')});
   if (!user && req.method === 'GET' && !match[1]) return json({enabled: true, signedIn: false});
   if (!user) fail(401, 'Sign in to Web HQ to use your saved tops.');
   if (user.role !== 'student') fail(403, 'Use a student account to save tops.');
@@ -22,7 +22,7 @@ export async function studioTopbot({req, url, match, env, user, db, json, fail, 
     const offset = Number(url.searchParams.get('offset') ?? 0);
     if (!Number.isSafeInteger(offset) || offset < 0) fail(400, 'Choose a valid page.');
     const {results} = await query(
-      'SELECT id,title,created FROM topbot_designs WHERE owner_id=? AND class_id=? ORDER BY created DESC,id DESC LIMIT 21 OFFSET ?',
+      'SELECT id,title,created,queued_at,printed_at FROM topbot_designs WHERE owner_id=? AND class_id=? ORDER BY created DESC,id DESC LIMIT 21 OFFSET ?',
       user.id, user.class_id, offset).all();
     return json({enabled:true, signedIn:true, designs:results.slice(0,20), nextOffset:results.length > 20 ? offset+20 : null});
   }

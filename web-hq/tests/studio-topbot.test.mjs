@@ -11,12 +11,12 @@ test('TopBot account saves are private, reopenable, idempotent and scoped by cla
   t.after(() => DB.close());
   const env = {DB, STUDIO_TOPBOT_ACCOUNTS:'1', validateTopbotRecipe:validateRecipe};
   const password = await hashPassword('demo-password');
-  for (const [id, role, cid] of [['a','student','oak'],['b','student','pine'],['c','student','oak'],['staff','teacher',null]]) {
+  for (const [id, role, cid] of [['a','student','oak'],['b','student','pine'],['c','student','oak'],['staff','teacher',null],['other','teacher',null]]) {
     DB.raw.prepare('INSERT INTO users(id,username,name,password,role,class_id,permanent_id,vault_id) VALUES(?,?,?,?,?,?,?,?)')
       .run(id,id,id,password,role,cid,id,id);
   }
   for (const cid of ['oak','pine']) {
-    DB.raw.prepare('INSERT INTO classes(id,name,slug,teacher,created) VALUES (?,?,?,?,1)').run(cid,cid,cid,'staff');
+    DB.raw.prepare('INSERT INTO classes(id,name,slug,teacher,created) VALUES (?,?,?,?,1)').run(cid,cid,cid,cid==='oak'?'staff':'other');
   }
   const cookies = new Map();
   const call = (path, who, data, environment = env) => api(new Request('https://test/api'+path, {
@@ -25,7 +25,7 @@ test('TopBot account saves are private, reopenable, idempotent and scoped by cla
     body: data && JSON.stringify(data)
   }), environment);
   const path = '/studio/topbot';
-  for (const who of ['a','b','c','staff']) {
+  for (const who of ['a','b','c','staff','other']) {
     const response = await call('/login',null,{username:who,password:'demo-password'});
     cookies.set(who,response.headers.get('set-cookie').split(';')[0]);
   }
@@ -44,10 +44,35 @@ test('TopBot account saves are private, reopenable, idempotent and scoped by cla
   assert.equal((await call(path+'/'+input.id,'b')).status,404);
   assert.equal((await call(path+'/'+input.id,'c')).status,404);
   assert.equal((await (await call(path,'b')).json()).designs.length,0);
+  const queue = path+'/print-room?class=oak';
+  const item = queue+'&id='+input.id+'&owner=a';
+  const print = path+'/print';
+  assert.equal((await (await call(queue,'staff')).json()).jobs.length,0);
+  assert.equal((await call(print,'c',{id:input.id})).status,404);
+  assert.equal((await call(print,null,{id:input.id})).status,401);
+  assert.equal((await call(queue,'a')).status,403);
+  assert.equal((await call(queue,'other')).status,404);
+  assert.equal((await (await call(path+'/print-room','staff')).json()).classes.length,1);
+  assert.equal((await call(item,'staff')).status,404);
+  assert.equal((await (await call(print,'a',{id:input.id})).json()).status,'waiting');
+  const first = (await (await call(queue,'staff')).json()).jobs[0];
+  assert.equal(first.owner_id,'a');
+  assert.equal(first.printed_at,null);
+  assert.equal((await call(print,'a',{id:input.id})).status,200);
+  const queued = (await (await call(queue,'staff')).json()).jobs;
+  assert.equal(queued.length,1);
+  assert.equal(queued[0].queued_at,first.queued_at);
+  assert.equal((await call(item,'other')).status,404);
+  assert.equal((await call(item,'other',{printed:true})).status,404);
+  assert.equal((await (await call(item,'staff')).json()).recipe.bodyDiameter,DEFAULT.bodyDiameter);
+  assert.equal((await (await call(item,'staff',{printed:true})).json()).printed,true);
+  assert.equal((await (await call(print,'a',{id:input.id})).json()).status,'printed');
+  assert.equal((await (await call(item,'staff',{printed:false})).json()).printed,false);
   assert.equal((await call('/studio/policy/oak','staff',{
     revision:0,session:null,rules:{topbot:{enabled:false,hidden:false,blocked:[]}}
   })).status,200);
   assert.equal((await call(path,'a',input)).status,403);
+  assert.equal((await call(print,'a',{id:input.id})).status,403);
   assert.equal((await call(path+'/'+input.id,'a')).status,403);
   assert.equal((await call(path,'b',input)).status,201);
   assert.equal((await call('/studio/policy/oak','staff',{
@@ -55,6 +80,11 @@ test('TopBot account saves are private, reopenable, idempotent and scoped by cla
   })).status,200);
   assert.equal((await call(path,'a',input)).status,403);
   assert.equal((await call(path+'/'+input.id,'a')).status,200);
+  assert.equal((await call('/studio/policy/oak','staff',{
+    revision:2,session:null,rules:{topbot:{enabled:true,hidden:false,blocked:['print']}}
+  })).status,200);
+  assert.equal((await call(print,'a',{id:input.id})).status,403);
+  assert.equal((await call(path,'a',{...input,id:randomUUID()})).status,201);
 });
 
 test('account mode closes code-based submission and retrieval before consulting the legacy database', async t => {

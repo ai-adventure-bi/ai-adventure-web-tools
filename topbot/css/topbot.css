@@ -672,7 +672,7 @@
 }
 
 /* =========================================================
-   PRINT ROOM — TOP CONTROLS
+   PRINT ROOM â€” TOP CONTROLS
    ========================================================= */
 
 .print-top-controls {
@@ -776,7 +776,7 @@
 }
 
 /* =========================================================
-   PRINT ROOM — SELECTION + RECOVERABLE TRASH
+   PRINT ROOM â€” SELECTION + RECOVERABLE TRASH
    ========================================================= */
 
 .print-selection-group {
@@ -922,7 +922,7 @@
 }
 
 /* =========================================================
-   PRINT ROOM — BATCH STL DOWNLOAD
+   PRINT ROOM â€” BATCH STL DOWNLOAD
    ========================================================= */
 
 .print-room-list-actions {
@@ -963,7 +963,7 @@
 }
 
 /* =========================================================
-   TOPBOT — FILL SHAPE + CHARACTER TOGGLE
+   TOPBOT â€” FILL SHAPE + CHARACTER TOGGLE
    ========================================================= */
 
 /* Large, obvious Fill Shape control directly beneath Form */
@@ -1067,3 +1067,8 @@
 }
 #topbotAccountSaves[hidden],
 #topbotAccountSaves [hidden] { display: none; }
+
+#topbotAccountPrintRoom[hidden],
+#topbotAccountPrintRoom [hidden] { display: none; }
+#topbotAccountPrintRoom li { margin-block: 0.6rem; }
+#topbotAccountPrintRoom li button { margin-inline-start: 0.4rem; }
