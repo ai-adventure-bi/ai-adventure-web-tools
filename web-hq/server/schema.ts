@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, uniqueIndex, index } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, uniqueIndex, index, primaryKey } from 'drizzle-orm/sqlite-core';
 export const classes = sqliteTable('classes', {id:text('id').primaryKey(),name:text('name').notNull(),slug:text('slug').notNull().unique(),teacher:text('teacher').notNull(),schoolId:text('school_id'),shared:integer('shared').notNull().default(0),description:text('description').notNull().default(''),created:integer('created').notNull()});
 export const users = sqliteTable('users', {id:text('id').primaryKey(),username:text('username').notNull().unique(),name:text('name').notNull(),password:text('password').notNull(),role:text('role').notNull(),classId:text('class_id'),permanentId:text('permanent_id').notNull().unique(),vaultId:text('vault_id').notNull(),keySaved:integer('key_saved').notNull().default(0),disabled:integer('disabled').notNull().default(0)});
 export const sessions = sqliteTable('sessions', {token:text('token').primaryKey(),userId:text('user_id').notNull(),expires:integer('expires').notNull()});
@@ -20,3 +20,12 @@ export const questions = sqliteTable('questions',{id:text('id').primaryKey(),pro
 export const gameSaves=sqliteTable('game_saves',{projectId:text('project_id').notNull(),userId:text('user_id').notNull(),state:text('state').notNull(),revision:integer('revision').notNull().default(1),updated:integer('updated').notNull()},t=>[uniqueIndex('game_save_player').on(t.projectId,t.userId)]);
 
 export const publishReviews=sqliteTable('publish_reviews',{id:text('id').primaryKey(),projectId:text('project_id').notNull(),versionId:text('version_id').notNull(),requestedBy:text('requested_by').notNull(),created:integer('created').notNull(),status:text('status').notNull().default('pending'),reviewedBy:text('reviewed_by'),reviewedAt:integer('reviewed_at'),note:text('note').notNull().default('')},t=>[index('publish_review_queue').on(t.status,t.created)]);
+
+export const studioPolicyHistory = sqliteTable('studio_policy_history', {
+  scope: text('scope').notNull(),
+  classId: text('class_id').references(() => classes.id),
+  revision: integer('revision').notNull(),
+  actorId: text('actor_id').notNull(),
+  created: integer('created').notNull(),
+  settings: text('settings').notNull()
+}, table => [primaryKey({columns: [table.scope, table.revision]})]);

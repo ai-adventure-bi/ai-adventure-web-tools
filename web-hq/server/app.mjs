@@ -1,3 +1,6 @@
+import {vault} from './studio-vault.mjs';
+import {studioSession,sessionDigest as digest} from './studio-session.mjs';
+import {readPolicy,writePolicy,requireStudentCapability} from './studio-policy.mjs';
 import {checkCompletion,readEdits,applyEdits,EditReplyError} from './targeted-edits.mjs';
 import {validateProposal} from './proposal-validation.mjs';
 import {gameSaveInstructions} from '../src/game-saves.mjs';
@@ -22,7 +25,6 @@ export async function hashPassword(password,salt=hex(crypto.getRandomValues(new 
   return `${salt}:${hex(bits)}`;
 }
 export async function passwordMatches(password,stored){const result=await hashPassword(password,String(stored).split(':')[0]);let diff=result.length^stored.length;for(let i=0;i<result.length;i++)diff|=result.charCodeAt(i)^stored.charCodeAt(i);return diff===0;}
-const digest = async v => hex(await crypto.subtle.digest('SHA-256',enc.encode(v)));
 const safeUser = u => ({id:u.id,username:u.role==='student'?u.permanent_id:u.username,name:u.name,role:u.role,classId:u.class_id,permanentId:u.permanent_id,keySaved:!!u.key_saved,disabled:!!u.disabled});
 function query(db,sql,...values){return db.prepare(sql).bind(...values);}
 async function all(db,sql,...args){return (await query(db,sql,...args).all()).results;}
@@ -44,17 +46,9 @@ function validateSource(data){
   if(typeof data.source!=='string'||data.source.length>180000||typeof data.css!=='string'||data.css.length>50000)fail(400,'Keep the source below 180 KB and CSS below 50 KB.');
   if(!Number.isInteger(data.revision)||data.revision<0)fail(400,'The saved revision is missing. Reload this project.');
 }
-async function vault(env,name,args){
-  if(!env.SUPABASE_URL||!env.SUPABASE_SECRET_KEY)fail(503,'The teacher needs to connect Supabase before using HeyOtto. Pasting and editing code still work.');
-  const headers={'content-type':'application/json',apikey:env.SUPABASE_SECRET_KEY};
-  if(!env.SUPABASE_SECRET_KEY.startsWith('sb_secret_'))headers.Authorization=`Bearer ${env.SUPABASE_SECRET_KEY}`;
-  let response;try{response=await fetch(`${env.SUPABASE_URL.replace(/\/$/,'')}/rest/v1/rpc/${name}`,{method:'POST',headers,body:JSON.stringify(args),signal:AbortSignal.timeout(15000)});}catch{fail(502,'The secure HeyOtto key store could not be reached.');}
-  if(!response.ok)fail(502,`The secure key store returned ${response.status}. Check the Supabase server configuration.`);
-  return response.json();
-}
 async function heyotto(env,user,path,options={}){
   if(!user.key_saved)fail(409,'Your teacher needs to attach your HeyOtto key first. You can still paste code and edit it yourself.');
-  const key=await vault(env,'oracle_read_key',{account_id:user.vault_id});
+  const key=await vault(env,'oracle_read_key',{account_id:user.vault_id},fail);
   if(typeof key!=='string'||!key)fail(409,'Your saved HeyOtto connection needs replacing.');
   const configured=Number(env.HEYOTTO_TIMEOUT_MS),timeout=Number.isFinite(configured)&&configured>=1000?Math.min(configured,180000):105000;
   const signal=AbortSignal.timeout(timeout);
@@ -95,23 +89,48 @@ export async function api(req,env){
    if(!user||typeof b.password!=='string'||!await passwordMatches(b.password,user.password))fail(401,'That username or password is not correct.');
    const token=hex(crypto.getRandomValues(new Uint8Array(32)));
    await db.batch([query(db,'DELETE FROM sessions WHERE expires<?',now()),query(db,'INSERT INTO sessions(token,user_id,expires) VALUES(?,?,?)',await digest(token),user.id,now()+8*3600000)]);
-   return json({user:safeUser(user)},200,{'set-cookie':`studio_session=${token}; Path=${env.STUDIO_BASE_PATH||'/'}; HttpOnly; SameSite=Strict; Max-Age=28800${url.protocol==='https:'?'; Secure':''}`});
+   return json({user:safeUser(user)},200,{'set-cookie':`${env.STUDIO_SHARED_SESSION==='1'?'adventure_session':'studio_session'}=${token}; Path=${env.STUDIO_SHARED_SESSION==='1'?'/':env.STUDIO_BASE_PATH||'/'}; HttpOnly; SameSite=Strict; Max-Age=28800${url.protocol==='https:'?'; Secure':''}`});
   }
   const publicBoard=path.match(/^\/api\/leaderboards\/([^/]+)$/);
   if(publicBoard){const pid=publicBoard[1];const board=await first(db,'SELECT p.id FROM projects p JOIN boards b ON b.project_id=p.id WHERE p.id=? AND b.enabled=1 AND p.published_id IS NOT NULL AND p.trashed=0',pid);if(!board)fail(404,'This leaderboard is not available.');
    if(req.method==='GET')return json({scores:await all(db,url.searchParams.get('order')==='asc'?'SELECT id,name,score,created FROM scores WHERE project_id=? ORDER BY score ASC,created ASC,id ASC LIMIT 50':'SELECT id,name,score,created FROM scores WHERE project_id=? ORDER BY score DESC,created ASC,id ASC LIMIT 50',pid)});
    if(req.method==='POST'){const b=await body(req,3000),name=text(b.name,'Player name',30),score=b.score;if(!Number.isSafeInteger(score)||score<0||score>1000000000)fail(400,'Scores must be whole numbers from 0 to 1,000,000,000.');if(/[\x00-\x1f\x7f]/.test(name))fail(400,'Use a single-line player name.');const ip=req.headers.get('x-forwarded-for')?.split(',')[0]||req.headers.get('x-real-ip')||'local';await limit(db,'score:'+await digest(ip+':'+pid),10,60000);await limit(db,'board:'+pid,1000,86400000);const sid=id();await db.batch([query(db,'INSERT INTO scores(id,project_id,name,score,created) VALUES(?,?,?,?,?)',sid,pid,name,score,now()),query(db,'DELETE FROM scores WHERE project_id=? AND id NOT IN (SELECT id FROM (SELECT id FROM scores WHERE project_id=? ORDER BY score DESC,created ASC,id ASC LIMIT 100) high UNION SELECT id FROM (SELECT id FROM scores WHERE project_id=? ORDER BY score ASC,created ASC,id ASC LIMIT 100) low)',pid,pid,pid)],{activeProject:pid});return json({ok:true});}
   }
-  const cookie=req.headers.get('cookie')?.match(/(?:^|;\s*)studio_session=([a-f0-9]{64})(?:;|$)/)?.[1];
-  const user=cookie?await first(db,'SELECT u.* FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token=? AND s.expires>? AND u.disabled=0',await digest(cookie),now()):null;
+  const session=await studioSession(req,db);
+  const user=session?.user;
   if(!user)fail(401,'Sign in to visit your class.');
   const staff=()=>{if(!['teacher','admin'].includes(user.role))fail(403,'This is a teacher control.');};
   const manages=async cid=>user.role==='admin'||(user.role==='teacher'&&!!await first(db,'SELECT c.id FROM classes c WHERE c.id=? AND (c.teacher=? OR EXISTS(SELECT 1 FROM class_teachers ct WHERE ct.class_id=c.id AND ct.user_id=?))',cid,user.id,user.id));
   const classAccess=async cid=>{const c=await first(db,'SELECT * FROM classes WHERE id=?',cid);if(!c||(user.role!=='admin'&&!await manages(c.id)&&!(user.role==='student'&&user.class_id===c.id)))fail(404,'That class is not available.');return c;};
   const projectAccess=async(pid,edit=false,allowTrashed=false)=>{const p=await first(db,'SELECT * FROM projects WHERE id=?',pid);if(!p)fail(404,'Project not found.');await classAccess(p.class_id);if(edit&&p.owner!==user.id&&user.role==='student')fail(403,'You can edit only your own sites.');if(p.trashed&&!allowTrashed)fail(409,'This website is in trash. Restore it before editing.');return p;};
   if(path==='/api/me'){const classes=await all(db,"SELECT * FROM classes c WHERE ?='admin' OR ((c.teacher=? OR EXISTS(SELECT 1 FROM class_teachers ct WHERE ct.class_id=c.id AND ct.user_id=?)) AND ?='teacher') OR (c.id=? AND ?='student') ORDER BY name",user.role,user.id,user.id,user.role,user.class_id||'',user.role);for(const c of classes)c.teacherIds=[...new Set([c.teacher,...(await all(db,'SELECT user_id FROM class_teachers WHERE class_id=?',c.id)).map(t=>t.user_id)])];return json({user:safeUser(user),classes});}
-  if(path==='/api/logout'&&req.method==='POST'){await query(db,'DELETE FROM sessions WHERE token=?',await digest(cookie)).run();return json({ok:true},200,{'set-cookie':`studio_session=; Path=${env.STUDIO_BASE_PATH||'/'}; HttpOnly; SameSite=Strict; Max-Age=0`});}
+  if(path==='/api/logout'&&req.method==='POST'){
+   const names=['adventure_session','studio_session'];
+   const cookies=(req.headers.get('cookie')||'').split(';').map(value=>value.trim().split('='));
+   const tokens=cookies.filter(([name,value])=>names.includes(name)&&/^[a-f0-9]{64}$/.test(value||''));
+   for(const [,token] of tokens)await query(db,'DELETE FROM sessions WHERE token=?',await digest(token)).run();
+   const name=env.STUDIO_SHARED_SESSION==='1'?'adventure_session':'studio_session';
+   const response=json({ok:true},200,{'set-cookie':`${name}=; Path=${name==='adventure_session'?'/':env.STUDIO_BASE_PATH||'/'}; HttpOnly; SameSite=Strict; Max-Age=0${url.protocol==='https:'?'; Secure':''}`});
+   return response;
+  }
   const admin=()=>{if(user.role!=='admin')fail(403,'This is an admin control.');};
+  const policyRoute=path.match(/^\/api\/studio\/policy(?:\/([^/]+))?$/);
+  if(policyRoute){
+   const cid=policyRoute[1]??null;
+   if(cid===null)admin();
+   else await classAccess(cid);
+   if(req.method==='GET')return json(await readPolicy(db,cid));
+   if(req.method==='POST'){staff();return json(await writePolicy(db,cid,user,await body(req,12000),fail));}
+   fail(405,'Method not allowed.');
+  }
+  if(user.role==='student'&&!/^\/api\/users(?:\/|$)/.test(path)){
+   const action=path.split('/').at(-1);
+   const capability=req.method==='POST'&&['assist','question'].includes(action)?'ai':
+    req.method==='POST'&&action==='publish'?'publish':
+    req.method==='POST'?'edit':'open';
+   await requireStudentCapability(db,user,'webhq',capability,fail);
+   if(req.method==='POST'&&capability!=='edit')await requireStudentCapability(db,user,'webhq','edit',fail);
+  }
   const publishedAccess=async(cid,pid)=>{if(await manages(cid)||user.class_id===cid)return;const shared=pid&&await first(db,'SELECT p.id FROM projects p JOIN classes c ON c.id=p.class_id WHERE p.id=? AND c.id=? AND c.shared=1 AND p.share_external=1 AND p.published_id IS NOT NULL AND p.trashed=0',pid,cid);if(!shared)fail(404,'That website is not shared with other schools.');};
   const gameSaveRoute=path.match(/^\/api\/projects\/([^/]+)\/game-save$/);
   if(gameSaveRoute){
@@ -213,7 +232,7 @@ export async function api(req,env){
    const b=await body(req);
    if(user.role==='student'&&Object.keys(b).some(k=>!(m[2]==='password'?['password','currentPassword']:['name']).includes(k)))fail(403,'Your permanent ID and account settings cannot be changed.');
    if(target.role==='student'&&(b.username!==undefined||b.permanentId!==undefined))fail(403,'Student permanent IDs are fixed.');
-   if(m[2]==='key'){const key=text(b.key,'HeyOtto key',1000);if(key.length<8)fail(400,'That key is too short.');await vault(env,'oracle_save_key',{account_id:target.vault_id,api_key:key});await query(db,'UPDATE users SET key_saved=1 WHERE id=?',target.id).run();}
+   if(m[2]==='key'){const key=text(b.key,'HeyOtto key',1000);if(key.length<8)fail(400,'That key is too short.');await vault(env,'oracle_save_key',{account_id:target.vault_id,api_key:key},fail);await query(db,'UPDATE users SET key_saved=1 WHERE id=?',target.id).run();}
    else if(m[2]==='password'){if(target.id===user.id&&!await passwordMatches(String(b.currentPassword||''),target.password))fail(403,'Enter your current password.');const pw=text(b.password,'Password',100);if(pw.length<(target.role==='student'?8:1))fail(400,'Student passwords need at least 8 characters; staff passwords cannot be empty.');await db.batch([query(db,'UPDATE users SET password=? WHERE id=?',await hashPassword(pw),target.id),query(db,'DELETE FROM sessions WHERE user_id=?',target.id)]);}
    else {
     const username=b.username===undefined?target.username:text(b.username,'Username',40).toLowerCase(),name=b.name===undefined?target.name:text(b.name,'Name');if(target.role!=='student'&&!/^[a-z0-9._-]{2,40}$/.test(username))fail(400,'Usernames need 2–40 letters, numbers, dots, dashes or underscores.');
