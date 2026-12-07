@@ -1,0 +1,51 @@
+import {requireStudentCapability} from './studio-policy.mjs';
+
+const endpoint = /^\/api\/studio\/topbot(?:\/([a-f0-9-]+))?$/;
+export const topbotRoute = path => path.match(endpoint);
+
+export async function studioTopbot({req, url, match, env, user, db, json, fail, body, limit}) {
+  if (env.STUDIO_TOPBOT_ACCOUNTS !== '1') return json({enabled: false});
+  if (req.method === 'GET' && !match[1] && url.searchParams.get('status') === '1') return json({enabled:true, signedIn:Boolean(user)});
+  if (!user && req.method === 'GET' && !match[1]) return json({enabled: true, signedIn: false});
+  if (!user) fail(401, 'Sign in to Web HQ to use your saved tops.');
+  if (user.role !== 'student') fail(403, 'Use a student account to save tops.');
+  await requireStudentCapability(db, user, 'topbot', req.method === 'POST' ? 'save' : 'open', fail);
+
+  const query = (sql, ...values) => db.prepare(sql).bind(...values);
+  if (req.method === 'GET' && match[1]) {
+    const top = await query('SELECT id,title,filament,recipe FROM topbot_designs WHERE id=? AND owner_id=? AND class_id=?',
+      match[1], user.id, user.class_id).first();
+    if (!top) fail(404, 'Saved top not found.');
+    return json({...top, recipe: JSON.parse(top.recipe)});
+  }
+  if (req.method === 'GET') {
+    const offset = Number(url.searchParams.get('offset') ?? 0);
+    if (!Number.isSafeInteger(offset) || offset < 0) fail(400, 'Choose a valid page.');
+    const {results} = await query(
+      'SELECT id,title,created FROM topbot_designs WHERE owner_id=? AND class_id=? ORDER BY created DESC,id DESC LIMIT 21 OFFSET ?',
+      user.id, user.class_id, offset).all();
+    return json({enabled:true, signedIn:true, designs:results.slice(0,20), nextOffset:results.length > 20 ? offset+20 : null});
+  }
+  if (req.method !== 'POST' || match[1]) fail(405, 'Method not allowed.');
+
+  await limit(db, 'studio-topbot:'+user.id, 40, 60000);
+  const input = await body(req, 180000);
+  const title = typeof input.title === 'string' && input.title.trim();
+  if (!title || title.length > 60 || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(input.id ?? '') ||
+      !['pastel','vivid','white'].includes(input.filament)) fail(400, 'Enter a design name and choose a filament.');
+  if (typeof env.validateTopbotRecipe !== 'function') fail(503, 'TopBot saving is unavailable on this deployment.');
+  let recipe;
+  try {
+    if (!input.recipe || typeof input.recipe !== 'object' || Array.isArray(input.recipe)) throw new Error();
+    recipe = JSON.stringify(env.validateTopbotRecipe(input.recipe));
+  } catch {
+    fail(400, 'This design recipe is invalid.');
+  }
+  await query(
+    'INSERT INTO topbot_designs(id,owner_id,class_id,title,filament,recipe,created) VALUES(?,?,?,?,?,?,?) ON CONFLICT(owner_id,id) DO NOTHING',
+    input.id, user.id, user.class_id, title, input.filament, recipe, Date.now()).run();
+  const saved = await query('SELECT id,title,filament,recipe,created FROM topbot_designs WHERE id=? AND owner_id=? AND class_id=?',
+    input.id, user.id, user.class_id).first();
+  if (!saved || saved.recipe !== recipe || saved.title !== title || saved.filament !== input.filament) fail(409, 'That save was already used for a different design.');
+  return json({id:saved.id, title:saved.title, created:saved.created}, 201);
+}

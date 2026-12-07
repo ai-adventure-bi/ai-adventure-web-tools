@@ -1065,3 +1065,5 @@
     height: 21px !important;
   }
 }
+#topbotAccountSaves[hidden],
+#topbotAccountSaves [hidden] { display: none; }

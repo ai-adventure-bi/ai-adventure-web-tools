@@ -1,5 +1,8 @@
+import {validateRecipe} from '../topbot/js/recipe-validation.js';
 import {createHandler} from '../web-hq/api/index.mjs';
 export default createHandler({basePath:'/web-hq',environment:()=>({
+ STUDIO_TOPBOT_ACCOUNTS:process.env.WEB_HQ_TOPBOT_ACCOUNTS,
+ validateTopbotRecipe:validateRecipe,
  DATABASE_URL:process.env.WEB_HQ_DATABASE_URL,
  SUPABASE_URL:process.env.WEB_HQ_SUPABASE_URL,
  SUPABASE_SECRET_KEY:process.env.WEB_HQ_SUPABASE_SECRET_KEY,

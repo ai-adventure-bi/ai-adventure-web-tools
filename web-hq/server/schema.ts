@@ -21,6 +21,19 @@ export const gameSaves=sqliteTable('game_saves',{projectId:text('project_id').no
 
 export const publishReviews=sqliteTable('publish_reviews',{id:text('id').primaryKey(),projectId:text('project_id').notNull(),versionId:text('version_id').notNull(),requestedBy:text('requested_by').notNull(),created:integer('created').notNull(),status:text('status').notNull().default('pending'),reviewedBy:text('reviewed_by'),reviewedAt:integer('reviewed_at'),note:text('note').notNull().default('')},t=>[index('publish_review_queue').on(t.status,t.created)]);
 
+export const topbotDesigns = sqliteTable('topbot_designs', {
+  id: text('id').notNull(),
+  ownerId: text('owner_id').notNull().references(() => users.id),
+  classId: text('class_id').notNull().references(() => classes.id),
+  title: text('title').notNull(),
+  filament: text('filament').notNull(),
+  recipe: text('recipe').notNull(),
+  created: integer('created').notNull()
+}, table => [
+  primaryKey({columns: [table.ownerId, table.id]}),
+  index('topbot_designs_by_owner_class').on(table.ownerId, table.classId, table.created, table.id)
+]);
+
 export const studioPolicyHistory = sqliteTable('studio_policy_history', {
   scope: text('scope').notNull(),
   classId: text('class_id').references(() => classes.id),

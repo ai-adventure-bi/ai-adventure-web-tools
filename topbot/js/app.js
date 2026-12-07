@@ -1,3 +1,4 @@
+import {mountAccountSaves} from './account-saves.js';
 import {sharedRequest,allRecords,hasAdminSession,rememberAdminSession,forgetAdminSession} from './shared-storage.js';
 import {buildThemeGeometry,forms,themeDefaults} from './themes.js';
 import {validateRecipe as validate} from './recipe-validation.js';
@@ -2137,3 +2138,14 @@ function randomiseStartupTop() {
 
 randomiseStartupTop();
 studio.sync();
+
+void mountAccountSaves({
+  readDesign: () => ({recipe:validate(JSON.parse(editor.value)), filament:filamentChoice.value}),
+  openDesign: design => {
+    const recipe = validate(design.recipe);
+    editor.value = JSON.stringify(recipe, null, 2);
+    document.querySelector('#toyType').value = recipe.toyType;
+    filamentChoice.value = design.filament;
+    regenerate(true);
+  }
+});

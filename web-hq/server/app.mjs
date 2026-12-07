@@ -1,4 +1,5 @@
 import {vault} from './studio-vault.mjs';
+import {studioTopbot,topbotRoute} from './studio-topbot.mjs';
 import {studioSession,sessionDigest as digest} from './studio-session.mjs';
 import {readPolicy,writePolicy,requireStudentCapability} from './studio-policy.mjs';
 import {checkCompletion,readEdits,applyEdits,EditReplyError} from './targeted-edits.mjs';
@@ -98,6 +99,8 @@ export async function api(req,env){
   }
   const session=await studioSession(req,db);
   const user=session?.user;
+  const topbot=topbotRoute(path);
+  if(topbot)return await studioTopbot({req,url,match:topbot,env,user,db,json,fail,body,limit});
   if(!user)fail(401,'Sign in to visit your class.');
   const staff=()=>{if(!['teacher','admin'].includes(user.role))fail(403,'This is a teacher control.');};
   const manages=async cid=>user.role==='admin'||(user.role==='teacher'&&!!await first(db,'SELECT c.id FROM classes c WHERE c.id=? AND (c.teacher=? OR EXISTS(SELECT 1 FROM class_teachers ct WHERE ct.class_id=c.id AND ct.user_id=?))',cid,user.id,user.id));

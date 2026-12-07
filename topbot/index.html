@@ -406,7 +406,7 @@
 
         <div class="top-save-content">
 
-          <div class="top-save-grid">
+          <div class="top-save-grid" data-legacy-topbot-save>
 
             <label>
               School code
@@ -472,7 +472,7 @@
 
           <button
             class="primary wide"
-            id="saveTop"
+            id="saveTop" data-legacy-topbot-save
             type="button"
           >
             📮 Save my top
@@ -500,14 +500,14 @@
           </div>
 
 
-          <div class="top-load-divider">
+          <div class="top-load-divider" data-legacy-topbot-save>
             <span>
               OPEN A SAVED TOP
             </span>
           </div>
 
 
-          <div class="top-load-row">
+          <div class="top-load-row" data-legacy-topbot-save>
 
             <input
               id="loadTopCode"
@@ -530,6 +530,18 @@
           </div>
 
 
+          <section id="topbotAccountSaves" hidden>
+            <a href="/web-hq/" target="_blank" rel="noopener">Sign in to Web HQ</a>
+            <button type="button" data-refresh>Refresh my account</button>
+            <fieldset class="top-save-grid" hidden>
+              <label>Design name <input maxlength="60" autocomplete="off"></label>
+              <button class="primary" type="button" data-save>Save a copy</button>
+              <label>My saved tops <select></select></label>
+              <button type="button" data-open>Open saved top</button>
+              <button type="button" data-more hidden>Show more tops</button>
+            </fieldset>
+            <p role="status"></p>
+          </section>
           <div
             class="top-save-message"
             id="topSaveMessage"
