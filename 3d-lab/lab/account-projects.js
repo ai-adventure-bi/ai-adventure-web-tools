@@ -1,3 +1,4 @@
+import {mountWorkshopPrintRoom} from './account-print-room.js';
 import {readStoredProject} from './files.js';
 
 const endpoint = '/web-hq/api/studio/lab3d';
@@ -15,7 +16,7 @@ async function request(path, data) {
   return response;
 }
 
-export async function mountAccountProjects({read, opened, beforeOpen, saved, showWorkshop}) {
+export async function mountAccountProjects({read, opened, beforeOpen, saved, showWorkshop, download}) {
   const start = document.getElementById('accountWorkshop');
   const panel = document.getElementById('accountProjects');
   const title = panel.querySelector('input');
@@ -24,6 +25,7 @@ export async function mountAccountProjects({read, opened, beforeOpen, saved, sho
   const actions = panel.querySelector('fieldset');
   const signIn = panel.querySelector('a');
   const open = panel.querySelector('[data-open-model]');
+  const print = panel.querySelector('[data-send-print]');
   const more = panel.querySelector('[data-more-models]');
   let offset = null;
   let pending;
@@ -36,9 +38,13 @@ export async function mountAccountProjects({read, opened, beforeOpen, saved, sho
     if (!page) select.replaceChildren();
     const previous = new Set(Array.from(select.options, option => option.value));
     for (const project of data.projects) {
-      if (!previous.has(project.id)) select.add(new Option(project.title,project.id));
+      if (previous.has(project.id)) continue;
+      const status = project.printed_at !== null ? ' (printed)' : project.queued_at !== null ? ' (queued)' : '';
+      const option = new Option(project.title+status,project.id);
+      option.dataset.title = project.title;
+      select.add(option);
     }
-    open.disabled = !select.options.length;
+    open.disabled = print.disabled = !select.options.length;
     offset = data.nextOffset;
     more.hidden = offset === null;
   }
@@ -90,13 +96,23 @@ export async function mountAccountProjects({read, opened, beforeOpen, saved, sho
     const data = await readStoredProject(await request('/'+encodeURIComponent(select.value)));
     apply(data);
     opened();
-    title.value = select.selectedOptions[0].textContent;
+    title.value = select.selectedOptions[0].dataset.title;
     notice.textContent = 'Saved model opened.';
+  }));
+
+  print.addEventListener('click', () => run(async () => {
+    const id = select.value;
+    if (!id || !confirm('Send the selected saved model to your classroom Print Room?')) return;
+    const result = await (await request('/print',{id})).json();
+    await list();
+    if (Array.from(select.options).some(option => option.value === id)) select.value = id;
+    notice.textContent = result.status === 'printed' ? 'This model is already marked printed.' : 'This model is in your classroom Print Room.';
   }));
 
   try {
     const mode = await status();
     if (!mode.enabled) return;
+    if (mode.signedIn && !mode.student) await mountWorkshopPrintRoom({request,download});
     start.hidden = panel.hidden = false;
     await run(refresh);
   } catch {

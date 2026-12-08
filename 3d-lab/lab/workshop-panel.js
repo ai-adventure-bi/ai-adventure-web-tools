@@ -14,6 +14,7 @@ export function mountWorkshopPanel(){
  <button type="button" data-save-model>Save a copy to my account</button>
  <label>Saved models<select></select></label>
  <button type="button" data-open-model>Open saved model</button>
+ <button type="button" data-send-print>Send saved model to Print Room</button>
  <button type="button" data-more-models hidden>Show more models</button>
  </fieldset><p role="status" aria-live="polite"></p></details>
  <div id="saveActivity" class="saveActivity" role="status" aria-live="polite" hidden><span class="activityIcon" aria-hidden="true"></span><div><strong id="saveActivityTitle"></strong><p id="saveActivityDetail"></p></div></div><details class="sceneObjects" id="sceneObjects"><summary>Objects <span id="objectCount">0</span></summary><button id="focusObject" title="Zoom to selected object">Find selected</button><label class="sceneSearch">Find an object<input id="objectSearch" type="search" placeholder="Search shapes…"></label><div id="sceneObjectList" role="group" aria-label="Objects in your scene"></div><span data-slot="objectList" hidden></span></details>

@@ -44,10 +44,14 @@ export const labAccountProjects = sqliteTable('lab_account_projects', {
   classId: text('class_id').notNull().references(() => classes.id),
   title: text('title').notNull(),
   packed: text('packed').notNull(),
-  created: integer('created').notNull()
+  created: integer('created').notNull(),
+  queuedAt: integer('queued_at'),
+  printedAt: integer('printed_at'),
+  printedBy: text('printed_by').references(() => users.id)
 }, table => [
   primaryKey({columns: [table.ownerId, table.id]}),
-  index('lab_account_projects_listing').on(table.ownerId, table.classId, table.created, table.id)
+  index('lab_account_projects_listing').on(table.ownerId, table.classId, table.created, table.id),
+  index('lab_account_projects_queue').on(table.classId,table.queuedAt,table.ownerId,table.id)
 ]);
 
 export const labImageReviews = sqliteTable('lab_image_reviews', {

@@ -6,3 +6,7 @@
 #accountImageReview img { display: block; max-width: 100%; max-height: 14rem; object-fit: contain; }
 #accountImageReview li { margin-block: 1rem; }
 #accountImageReview li span, #accountImageReview li button { margin-inline-start: .5rem; }
+
+#accountWorkshopPrintRoom[hidden], #accountWorkshopPrintRoom [hidden] { display: none; }
+#accountWorkshopPrintRoom li { margin-block: .6rem; }
+#accountWorkshopPrintRoom li button { margin-inline-start: .4rem; }

@@ -25,7 +25,7 @@ export async function studioLab({req,url,match,env,user,db,json,fail,body,limit}
   if (req.method === 'GET') {
     const offset = Number(url.searchParams.get('offset') ?? 0);
     if (!Number.isSafeInteger(offset) || offset < 0) fail(400,'Choose a valid page.');
-    const {results} = await query(`SELECT id,title FROM lab_account_projects
+    const {results} = await query(`SELECT id,title,queued_at,printed_at FROM lab_account_projects
       WHERE owner_id=? AND class_id=? ORDER BY created DESC,id DESC LIMIT 21 OFFSET ?`,user.id,user.class_id,offset).all();
     return json({projects:results.slice(0,20),nextOffset:results.length > 20 ? offset+20 : null});
   }

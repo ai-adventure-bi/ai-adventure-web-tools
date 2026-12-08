@@ -1,3 +1,4 @@
+import {exportWorkshopSTL} from './print-export.js';
 import {tripoAssetHost} from './tripo-hosts.mjs';
 import {randomInt,randomUUID,createHash} from 'node:crypto';
 import {normaliseCode,shortCode} from './codes.mjs';
@@ -5,7 +6,7 @@ import {gunzipSync,gzipSync} from 'node:zlib';
 import {readStoredProject} from './files.js';
 import {database,rateLimit} from '../../server/database.mjs';
 import {requireLabAccess,signInLab,teacherCredential} from './auth.mjs';
-import {unpackObjects} from './mesh.js';import {sceneConnectivity} from './contact.js';import * as THREE from '../vendor/three.module.js';import {STLExporter} from '../vendor/STLExporter.js';
+import {unpackObjects} from './mesh.js';import {sceneConnectivity} from './contact.js';
 import {readBody,json,fail,HttpError} from '../../server/http.mjs';
 import {tripoRequest,studentView,canReadModel} from './policy.mjs';
 import {generateOttoImage,downloadOttoImage,imageType} from './heyotto.mjs';
@@ -20,8 +21,15 @@ function readProject(input){
 }
 function disposeMeshes(meshes){for(const mesh of meshes){mesh.geometry.dispose();mesh.material.dispose();}}
 export function validateLabProject(packed){disposeMeshes(readProject({packed}));}
+function requireConnected(meshes){
+ if(!sceneConnectivity(meshes).connected)bad(409,'Floating parts found. Attach or remove detached sections before sending to print.');
+}
+export function validateLabPrintProject(packed){
+ const meshes=readProject({packed});
+ try{requireConnected(meshes);}finally{disposeMeshes(meshes);}
+}
 function printMesh(meshes){
- try{if(!sceneConnectivity(meshes).connected)bad(409,'Floating parts found. Attach or remove detached sections before sending to print.');const group=new THREE.Group();for(const mesh of meshes){mesh.visible=true;group.add(mesh);}group.updateMatrixWorld(true);const result=new STLExporter().parse(group,{binary:true});return Buffer.from(result.buffer,result.byteOffset,result.byteLength);}finally{disposeMeshes(meshes);}
+ try{requireConnected(meshes);const result=exportWorkshopSTL(meshes);return Buffer.from(result.buffer,result.byteOffset,result.byteLength);}finally{disposeMeshes(meshes);}
 }
 async function row(id){const key=code(id);let rows=await database(`lab_students?code=eq.${key}`);if(!rows.length&&key.length===6)rows=await database(`lab_students?code=like.*${key}&limit=2`);if(rows.length>1)bad(409,'Two older projects share that short code. Use the original full code for this project.');return rows[0]||bad(404,'Project not found.');}
 function storageConfig(){

@@ -146,6 +146,7 @@ function showAccountWorkshop() {
 void mountAccountImageReview();
 void mountAccountProjects({
   showWorkshop:showAccountWorkshop,
+  download,
   read() {
     studentOnly();
     if (!app.objects.length) throw Error('Create or open a model first.');
