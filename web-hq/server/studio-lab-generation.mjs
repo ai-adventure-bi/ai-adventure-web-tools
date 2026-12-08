@@ -83,7 +83,8 @@ export async function studioLabGeneration({req,url,match,env,user,db,json,fail,b
         query("UPDATE lab_generation_jobs SET state='upload_failed' WHERE image_id=? AND claim=? AND state='uploading'",id,claim)
       ]);
       if (error.status === 403) throw error;
-      fail(502,'The image upload failed. Your generation credit was returned.');
+      const reason = error?.name === 'TripoAccountError' ? error.message : 'The image upload failed.';
+      fail(502,reason+' Your generation credit was returned.');
     }
     await query("UPDATE lab_generation_jobs SET state='submitting' WHERE image_id=? AND claim=?",id,claim).run();
     let taskId;

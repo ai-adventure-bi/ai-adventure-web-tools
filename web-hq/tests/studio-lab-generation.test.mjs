@@ -90,3 +90,10 @@ test('Tripo adapter uploads the reviewed bytes and uses the returned file token'
   assert.equal(JSON.parse(calls[1].options.body).input,'file_one');
   assert.equal(provider.asset({output:{model_url:'https://example.com/model.glb'}}),null);
 });
+
+test('Tripo upload errors identify the provider failure and exclude response text', async () => {
+  const provider = accountTripo('test-key',async () => Response.json(
+    {code:2001,message:'provider response with private details'},{status:401}));
+  await assert.rejects(provider.upload({mime:'image/png',data_url:'data:image/png;base64,AAEC'}),
+    {name:'TripoAccountError',message:'Tripo rejected the preview API key. (HTTP 401, code 2001)'});
+});
