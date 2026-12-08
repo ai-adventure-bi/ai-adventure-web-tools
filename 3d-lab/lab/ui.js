@@ -146,7 +146,6 @@ void mountAccountProjects({
   showWorkshop:showAccountWorkshop,
   read() {
     studentOnly();
-    if (code && !localModel) throw Error('Save this classroom project using its existing project controls.');
     if (!app.objects.length) throw Error('Create or open a model first.');
     const json = JSON.stringify(app.serialize());
     return {json,revision:app.revision,epoch:viewEpoch,pack:() => packed(new Blob([json]))};
