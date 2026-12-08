@@ -1,0 +1,376 @@
+const categoryLabels={clothes:'Clothes',items:'Items',weapons:'Weapons',food:'Food',paper:'Paper and maps',magic:'Magic'};
+function categorySymbol(category){
+ const paths={clothes:'M8 3 4 5 1 9 5 12 7 9v12h10V9l2 3 4-3-3-4-4-2c0 4-8 4-8 0Z',items:'M4 7h16v14H4ZM8 7V3h8v4',weapons:'m5 20 3-3m-4-4 7 7m-3-6L18 3h3v3L11 17',food:'M12 7C2 0 1 15 7 20c3 3 4 0 5 0s3 3 6 0C24 15 22 0 12 7Zm0 0V2m0 3 5-3',paper:'M4 3h11l5 5v13H4Zm11 0v6h5M8 13h8M8 17h5',magic:'m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3Z'};
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+ const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',paths[category]||paths.items);svg.append(path);return svg;
+}
+const $=id=>document.getElementById(id);
+const oracleButton=$('consult-oracle');
+let state=null, stream=null, busy=false, pending=null, seen=new Set(), currentRoom=null, restoreId=null, deleteTarget=null, welcomeText=null;
+function closeInventoryTiles(){for(const tile of document.querySelectorAll('.inventory-tile.is-open')){tile.classList.remove('is-open');tile.querySelector('.tile-heading').setAttribute('aria-expanded','false');}}
+document.addEventListener('pointerdown',event=>{if(!event.target.closest('.inventory-tile'))closeInventoryTiles();});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'){const heading=document.querySelector('.inventory-tile.is-open .tile-heading');closeInventoryTiles();heading?.focus();}});
+function flushWelcome(){if(welcomeText){entry(welcomeText,'welcome magic-intro');welcomeText=null;}}
+function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
+function ageStory() {
+  for (const item of $('story').children) item.classList.add('past');
+}
+function placeOracleButton(){const b=oracleButton;b.hidden=state?.room.id!=='oracle-peak'||(state?.player_position?.altitude||'ground')!=='ground';if(!b.hidden){const entries=$('story').querySelectorAll('.entry:not(.command)');const last=entries[entries.length-1];if(last)last.append(b);}}
+function entry(text,cls=''){if($('story').lastChild?.textContent===text)return;const n=node('div',text,'entry '+cls);$('story').append(n);while($('story').children.length>200)$('story').firstChild.remove();$('story').scrollTop=Math.max(0,n.offsetTop-10);placeOracleButton()}
+async function api(path,body){const r=await fetch(path==='logout'?'/web-hq/api/logout':'/web-hq/api/studio/sundial/'+path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});const data=await r.json();if(!r.ok)throw Object.assign(new Error(data.error||'Connection failed'),{status:r.status});return data}
+function showLogin(){if(stream)stream.close();stream=null;$('login').hidden=false;$('world').hidden=true;$('logout').hidden=true;$('connection').textContent='Sign in to explore';state=null;currentRoom=null;welcomeText=null;questSignature=undefined;$('admin-link').hidden=true;$('class-link').hidden=true;$('account-name').hidden=true;seen.clear();$('story').replaceChildren()}
+function button(text,command,displayCommand){const b=node('button',text);b.type='button';b.onclick=()=>send(command,displayCommand);return b}
+function render(s,suppressArrival=false){state=s;$('login').hidden=true;$('world').hidden=false;$('logout').hidden=false;$('connection').textContent=(s.visitor?'Visiting '+s.world_name+' as ':'Connected as ')+(s.display_name||s.username||s.user);
+ const r=s.room;const location=(s.world_id||'')+':'+r.id;const moved=currentRoom!==location;
+ const notice = s.arrival_notice;
+ if (notice && !seen.has(notice.id)) {
+   seen.add(notice.id);
+   ageStory();
+   entry(notice.text);
+ }
+ if(moved){currentRoom=location;if(!suppressArrival&&(!busy||notice)&&(notice||s.narrator.startsWith('Local')||s.narration_cached||s.narrator_error))entry(s.look);}
+
+ $('room-name').textContent=r.name;
+ $('player-position').hidden=!s.player_position;
+ $('player-position').textContent=s.player_position?.position||'';
+ $('world-name').textContent=(s.visitor?'Visiting · ':'')+(s.world_name||'');
+ $('return-world').hidden=!s.visitor;
+ $('status').textContent=(r.status==='private'?'◈ ':r.status==='commons'?'◇ ':'✧ ')+r.status.toUpperCase();$('owner').textContent=r.show_creator?'Created by '+(s.display_names?.[r.owner]||r.owner):'';
+ const names=new Map(s.directory.map(room=>[room.id,room.name]));
+ $('exits').replaceChildren(...Object.entries(r.exits).map(([label,id])=>{
+   const name=r.id==='hall'&&label.includes('’s Door')?label:names.get(id)||label;
+   const exit=button(name,'go '+label,'Go to '+name);
+   exit.title=label;
+   return exit;
+ }));
+ $('people-count').textContent=s.people.length;
+ $('people').replaceChildren(...s.people.map(player=>{
+   const row=node('div',undefined,'person');
+   row.append(node('span',player[0].toUpperCase(),'avatar'),node('span',s.player_names?.[player]||player));
+   if (player===s.user) row.append(node('small','you'));
+   return row;
+ }));
+ const expandedInventory=new Set([...$('inventory').querySelectorAll('.inventory-tile.is-open')].map(tile=>tile.dataset.item));
+ const inventoryScroll=$('inventory').scrollTop;
+ $('inventory').replaceChildren(...s.inventory.map(object=>{
+   const category=object.properties.inventory_category||'items';
+   const row=node('div',undefined,'object inventory-tile');
+   row.dataset.item=object.id;row.classList.toggle('is-open',expandedInventory.has(object.id));
+   const heading=node('button',undefined,'tile-heading');heading.type='button';
+   heading.setAttribute('aria-expanded',String(expandedInventory.has(object.id)));
+   heading.onclick=()=>{const opening=!row.classList.contains('is-open');closeInventoryTiles();row.classList.toggle('is-open',opening);heading.setAttribute('aria-expanded',String(opening));};
+   heading.append(categorySymbol(category),node('span',object.name,'tile-name'));
+   heading.title=categoryLabels[category]||'Items';row.append(heading);
+   const close=node('button','×','tile-close');close.type='button';close.setAttribute('aria-label','Close '+object.name+' options');close.onclick=()=>{closeInventoryTiles();heading.focus();};row.append(close);
+   const actions=node('div',undefined,'tile-actions');
+   row.append(actions);
+   if(object.temporary)actions.append(node('small','Temporarily held'));
+   if (object.properties.worn) actions.append(node('small','Worn'));
+   if (object.properties.device==='teleporter' && !object.temporary) {
+     const use=node('button','Use');
+     const charges=object.properties.charges ?? 3;
+     use.onclick=openTeleporter;
+     use.disabled=charges===0;
+     actions.append(node('span',charges+' / 3 charges','item-status'),use);
+     if (!charges) actions.append(node('small','Recharge at '+(s.teleporter_home||'your home room')));
+     if (charges<3 && s.room.id===s.user+'-home') actions.append(button('Recharge','recharge teleporter'));
+   }
+   if (object.properties.use && !object.temporary && object.properties.device!=='teleporter') {
+     const use=node('button','Use');
+     use.onclick=()=>prepareUse(object.name);
+     actions.append(use);
+   }
+   actions.append(button('Inspect','inspect '+object.id),button('Drop','drop '+object.id));
+   return row;
+ }));
+ $('inventory').scrollTop=inventoryScroll;
+ if (!s.inventory.length) $('inventory').append(node('p','Empty','empty'));
+ const objects = s.objects.map(obj=>node('li',obj.name+(obj.temporary?' (temporarily held)':'')));
+ $('room-objects').replaceChildren(...(objects.length?objects:[node('li','No recorded objects')]));
+ const changes = (s.room_record||[]).map(change=>{let text=change.accepted;try{const saved=JSON.parse(text);if(typeof saved.summary==='string')text=saved.summary;}catch{}return node('li',text);});
+ $('room-changes').replaceChildren(...(changes.length?changes:[node('li','No recorded actions yet')]));
+ renderMagic(s.magic,r.id,s.community_quests||[]);
+ $('publish-quest').hidden=r.owner!==s.user||!r.can_edit;
+ if ($('map-dialog').open) renderMap();
+ $('admin-link').hidden=!s.teacher;
+ $('class-link').hidden=!s.roster_teacher;
+ $('account-name').hidden=true;
+ $('world-portals').hidden=true;
+ $('visitor-status').textContent=s.visitor?'You are a visitor. Interactions here are temporary.':'Choose another class to visit.';
+ $('portal-options').replaceChildren(...(s.portals||[]).filter(portal=>portal.id!==s.world_id).map(portal=>{
+   const choice=node('button',portal.name);
+   choice.onclick=async()=>{
+     if(busy)return;
+     try{
+       if(stream)stream.close();
+       await api('portal',{destination:portal.id});
+       seen.clear();currentRoom=null;questSignature=undefined;
+       $('story').replaceChildren();render(await api('state'));connect();
+     }catch(error){entry(error.message,'error');connect();}
+   };
+   return choice;
+ }));
+ placeOracleButton();
+ $('rename-room').hidden=!r.can_rename;
+ $('permission-title').textContent=r.status==='protected'?'Protected room':r.status==='private'?'Private room':'Commons room';
+ $('permission-text').textContent=r.status==='protected'?'Building and deletion are disabled here.':r.status==='private'?'Everyone can visit. '+(r.can_edit?'You can build and change this space.':'Your ordinary object interactions and portable copies are personal and saved. The creator’s originals remain unchanged.'):'Changes here are shared and saved.'+(r.permanent_commons?' This is a permanent shared space.':' The creator keeps ownership.');
+ if(s.visitor)$('permission-text').textContent='You are visiting another class. Your interactions here are temporary. Choose Return to my world to build in your own world.';
+ $('delete-room').hidden=!r.can_delete;$('privacy').hidden=!r.can_toggle;$('privacy').textContent='Make '+(r.status==='private'?'commons ◇':'private ◈');
+ for(const e of s.events){if(seen.has(e.id))continue;seen.add(e.id);if(e.actor!==s.user&&!moved){if(!busy)ageStory();const actor=s.display_names?.[e.actor]||s.player_names?.[e.actor]||(/^p[a-f0-9]{20}$/.test(e.actor)?'':e.actor);entry(!actor||e.text.toLowerCase().startsWith(actor.toLowerCase()+' ')?e.text:actor+': '+e.text)}}
+}
+let commandSequence=0;
+function connect(){
+ if(stream)stream.close();
+ let timer;
+ let closed=false;
+ const connection={close(){closed=true;clearTimeout(timer);}};
+ stream=connection;
+ async function poll(){
+  if(closed)return;
+  if(!busy){
+   const sequence=commandSequence;
+   try{
+    const snapshot=await api('state');
+    if(!closed&&!busy&&stream===connection&&sequence===commandSequence)render(snapshot);
+   }catch(error){
+    if(closed)return;
+    if([401,403,404].includes(error.status)){showLogin();$('login-error').textContent=error.message;return;}
+    $('connection').textContent='Reconnecting live updates.';
+   }
+  }
+  if(!closed)timer=setTimeout(poll,2500);
+ }
+ timer=setTimeout(poll,2500);
+}
+async function send(command,displayCommand=command,privacyConfirmed=false){if(busy)return;if(!privacyConfirmed&&/^privacy (commons|private)$/i.test(command.trim())){requestPrivacy(command.trim().split(/\s+/)[1].toLowerCase());return;}busy=true;commandSequence++;$('command').disabled=true;$('command-form').querySelector('button').disabled=true;$('pending').textContent='Processing…';
+ // Preserve the request id on a network failure. Retrying cannot apply it twice.
+ if(!pending||pending.command!==command){if(displayCommand!==null)ageStory();pending={id:crypto.randomUUID(),command};}
+ try{const result=await api('command',pending);if(displayCommand!==null&&!result.blocked)entry('❯ '+displayCommand,'command');if(result.quest_notice)entry(result.quest_notice,'welcome');if(result.narrator_notice&&result.presentation!=='story'&&!result.narrative_failure)entry(result.narrator_notice,'welcome');const next=await api('state');if(result.presentation==='room'){render(next,true);entry(result.text,result.ok?'':'error')}else{entry(result.text,result.ok?'':'error');render(next)}if(result.environment_notice)entry(result.environment_notice,'welcome');flushWelcome();pending=null;$('command').value='';}
+ catch(e){entry(e.message+'. Retry the same command to safely check its result.','error');}
+ finally{busy=false;$('pending').textContent='';$('command').disabled=false;$('command-form').querySelector('button').disabled=false;$('command').focus()}}
+$('login-form').onsubmit=async e=>{e.preventDefault();$('login-error').textContent='';try{const signedIn=await api('login',{user:$('username').value,password:$('password').value});$('password').value='';if(signedIn.redirect){location.href=signedIn.redirect;return;}render(await api('state'));connect();if(!state.narrator.startsWith('Local')&&!state.narration_cached)send('look',null)}catch(e){$('login-error').textContent=e.message}};
+$('logout').onclick=async()=>{try{await api('logout',{});showLogin()}catch(e){entry(e.message,'error')}};
+$('return-world').onclick=async()=>{
+ if(busy)return;
+ busy=true;$('return-world').disabled=true;
+ try{
+   if(stream)stream.close();
+   const result=await api('portal/return',{});
+   seen.clear();currentRoom=null;questSignature=undefined;welcomeText=null;
+   $('story').replaceChildren();render(await api('state'),true);welcomeText=null;
+   entry(result.text);entry(state.look);connect();
+ }catch(error){entry(error.message,'error');connect();}
+ finally{busy=false;$('return-world').disabled=false;}
+};
+$('command-form').onsubmit=e=>{e.preventDefault();send($('command').value.trim())};
+$('help').onclick=()=>send('help');
+let privacyChoice=null;
+function requestPrivacy(target){
+ if(!state?.room.can_toggle)return;
+ privacyChoice={target,room:state.room.id,world:state.world_id,status:state.room.status};
+ $('privacy-title').textContent=target==='commons'?'Make this room commons?':'Make this room private?';
+ $('privacy-detail').textContent=target==='commons'?'Everyone in your class will be able to make changes here that are saved for everyone. The creator keeps ownership of the room. Visitors from other worlds still cannot save edits.':'Everyone can still visit, but only the room’s creator and teachers can save changes here. Other students keep personal changes and copies of ordinary portable objects; your originals remain unchanged. Pets and special items keep their restrictions. Making it private does not undo earlier saved changes.';
+ $('privacy-confirm').textContent=target==='commons'?'Make commons':'Make private';
+ $('privacy-dialog').showModal();
+}
+$('privacy').onclick=()=>requestPrivacy(state.room.status==='private'?'commons':'private');
+$('privacy-cancel').onclick=()=>{$('privacy-dialog').close();privacyChoice=null;};
+$('privacy-confirm').onclick=()=>{
+ const choice=privacyChoice;$('privacy-dialog').close();privacyChoice=null;
+ if(!choice)return;
+ if(state.room.id!==choice.room||state.world_id!==choice.world||state.room.status!==choice.status){entry('The room or its sharing setting has changed. Please review the setting again.','welcome');return;}
+ send('privacy '+choice.target,'Make this room '+choice.target,true);
+};
+$('delete-room').onclick=()=>{deleteTarget=state.room.id;$('delete-detail').textContent=state.room.name;$('delete-dialog').showModal()};
+$('cancel-delete').onclick=()=>$('delete-dialog').close();$('confirm-delete').onclick=()=>{$('delete-dialog').close();send('delete room '+deleteTarget,'delete room '+$('delete-detail').textContent)};
+$('confirm-void').onclick=()=>{$('delete-dialog').close();send('delete room '+deleteTarget+' leaving a void','delete room '+$('delete-detail').textContent+' leaving a void')};
+(async()=>{try{render(await api('state'));connect();if(!state.narrator.startsWith('Local')&&!state.narration_cached)send('look',null)}catch(error){showLogin();$('login-error').textContent=error.message;}})();
+
+let newestFirst = false;
+let mapSignature = '';
+function renderMap() {
+  const signature = JSON.stringify([newestFirst, state.teacher, state.directory]);
+  if (signature === mapSignature) return;
+  mapSignature = signature;
+  const expanded = new Set(Array.from($('directory').querySelectorAll('details[open]'), item => item.dataset.room));
+  const rooms = [...state.directory].sort((a,b) => newestFirst ? b.created_at-a.created_at : a.created_at-b.created_at);
+  $('directory').replaceChildren(...rooms.map(room => {
+    const item = node('details', undefined, 'map-room');
+    item.dataset.room = room.id;
+    item.open = expanded.has(room.id);
+    item.append(node('summary', room.name), node('small', (room.show_creator?(state.display_names?.[room.owner]||room.owner)+' · ':'')+room.status+
+      (room.created_at ? ' · '+new Date(room.created_at*1000).toLocaleDateString() : '')));
+    const exits = node('ul');
+    for (const exit of room.exits) exits.append(node('li', exit.name));
+    if (!room.exits.length) exits.append(node('li', 'No connected rooms'));
+    item.append(node('p','Connected rooms','section-label'),exits);
+    if(state.teacher){const teleport=node('button','Teleport here');teleport.type='button';teleport.onclick=()=>{$('map-dialog').close();send('staff teleport to '+room.id,'Teleport to '+room.name);};item.append(teleport);}
+
+    if(room.geography){const origin=state.directory.find(r=>r.id===room.geography.seen_from);item.append(node('small',(room.unexplored?'Seen ':'Seen about '+room.geography.distance_km+' km ')+room.geography.bearing+' of '+(origin?.name||'the original viewpoint')));}
+    if(room.water_routes?.length){item.append(node('p','Known water routes','section-label'));const water=node('ul');for(const route of room.water_routes)water.append(node('li',route.name+(route.bearing?' · '+route.bearing:'')));item.append(water);}
+    if(room.air_routes?.length){item.append(node('p','Known flight routes','section-label'));const routes=node('ul');for(const route of room.air_routes)routes.append(node('li',route.name+(route.distance_km&&!route.unexplored?' · about '+route.distance_km+' km':'')));item.append(routes);}
+    return item;
+  }));
+}
+$('map-open').onclick=()=>{$('map-dialog').showModal();renderMap();};
+$('map-close').onclick=()=>$('map-dialog').close();
+$('map-sort').onclick=()=>{
+  newestFirst=!newestFirst;
+  $('map-sort').textContent=newestFirst?'↓ Newest first':'↑ Oldest first';
+  renderMap();
+};
+$('rename-room').onclick=()=>{
+  $('rename-name').value=state.room.name;
+  $('rename-dialog').showModal();
+};
+$('rename-cancel').onclick=()=>$('rename-dialog').close();
+$('rename-form').onsubmit=event=>{
+  event.preventDefault();
+  $('rename-dialog').close();
+  send('rename this room to '+$('rename-name').value.trim());
+};
+oracleButton.onclick=()=>send('consult the oracle');
+let questSignature;
+function prepareUse(name) {
+  const command=$('command');
+  command.value='use '+name;
+  command.focus();
+  command.setSelectionRange(command.value.length,command.value.length);
+}
+
+function renderMagic(magic, roomId, community) {
+  if (!magic) return;
+  $('magic-status').replaceChildren(node('div','∞  Everlasting Craft'));
+  if (magic.wisdom) {
+    const wisdom=node('div','Regal Wisdom ');
+    wisdom.append(button('Reveal a quest clue','seek wisdom'));
+    $('magic-status').append(wisdom);
+  }
+  for (const power of magic.powers || []) {
+    const row=node('div',power.name+' ');
+    const use=node('button','Use');
+    use.onclick=()=>prepareUse(power.name);
+    row.append(use);
+    $('magic-status').append(row);
+  }
+  placeOracleButton();
+  const meter = $('spark-meter');
+  meter.hidden=true;
+  meter.replaceChildren();
+  const quests = magic.quests || [];
+  const signature = JSON.stringify([quests,community,roomId]);
+  if (signature===questSignature) return;
+  questSignature=signature;
+  const open = new Set(Array.from($('quest-log').querySelectorAll('details[open]'), item=>item.dataset.quest));
+  const existing = new Set(Array.from($('quest-log').querySelectorAll('details'), item=>item.dataset.quest));
+  const available = community.filter(q=>q.status==='open'&&q.can_accept);
+  const roomQuests=$('room-quests');
+  roomQuests.hidden=!available.length;
+  const offerings=available.map(q=>{
+    const card=node('div',undefined,'quest');
+    card.append(node('strong',q.title),node('p',q.instructions));
+    if (q.reward||q.power) card.append(node('p','Reward — '+[q.reward,q.power].filter(Boolean).join(' and ')));
+    card.append(button('Accept quest','accept quest '+q.id,'Accept quest: '+q.title));
+    return card;
+  });
+  roomQuests.replaceChildren(node('summary',available.length>1?'Quests available':'Quest available'),...offerings);
+  if (!available.length) roomQuests.open=false;
+  const entries = quests.map(quest=>{
+    const section = node('details',undefined,'quest');
+    section.dataset.quest=quest.id;
+    section.open=open.has(quest.id)||(!existing.has(quest.id)&&!quest.completed);
+    section.append(node('summary',quest.name+(quest.completed?' · Complete':'')));
+    const checklist = node('ul',undefined,'quest-checklist');
+    for (const material of quest.materials) {
+      checklist.append(node('li',(material.found?'☑ ':'☐ ')+material.name+(material.found?'':' — '+material.hint)));
+    }
+    section.append(checklist);
+    if (!quest.completed) {
+      section.append(node('p','Craft at '+quest.workshop+'.'));
+      if (quest.can_craft) section.append(button('Craft invention','craft invention'));
+      const abandon=node('button','Abandon invention quest');abandon.onclick=()=>{if(confirm('Abandon '+quest.name+'? Its quest materials will be removed.'))send('abandon invention');};section.append(abandon);
+    }
+    return section;
+  });
+  for (const quest of community) {
+    const section=node('details',undefined,'quest');
+    section.dataset.quest=quest.id;
+    section.open=open.has(quest.id);
+    const status=quest.staged&&quest.status==='complete'&&!quest.learned?'In progress':{complete:'Complete',active:'In progress',open:'Available',unavailable:'Unavailable'}[quest.status];
+    section.append(node('summary',quest.title+' · '+status),
+      node('p','By '+(state.display_names?.[quest.author]||state.player_names?.[quest.author]||(quest.author===state.user?state.display_name:null)||quest.author)),node('p',quest.instructions));
+    if (quest.reward||quest.power) section.append(node('p','Reward — '+[quest.reward,quest.power].filter(Boolean).join(quest.staged?' → ':' and ')));
+    if (quest.status==='active' && quest.materials?.length) {
+      const checklist=node('ul',undefined,'quest-checklist');
+      for (const material of quest.materials) checklist.append(node('li',(material.found?'☑ ':'☐ ')+material.name+(material.found?'':' — '+material.hint)));
+      section.append(checklist);
+      if (quest.ready) section.append(button('Claim reward','claim quest '+quest.id,'Claim reward: '+quest.title));
+    }
+    if (quest.objective && ['active','complete'].includes(quest.status)) {
+      const steps=node('ul',undefined,'quest-checklist');
+      steps.append(node('li',(quest.ready||quest.status==='complete'?'☑ ':'☐ ')+quest.instructions));
+      section.append(steps);
+      if (quest.status==='active'&&quest.ready) section.append(button('Claim reward','claim quest '+quest.id,'Claim reward: '+quest.title));
+    }
+    if (quest.conversation && ['active','complete'].includes(quest.status)) {
+      const steps=node('ul',undefined,'quest-checklist');
+      steps.append(node('li',(quest.learned?'☑':'☐')+' Speak to '+quest.conversation));
+      section.append(steps);
+    }
+    if (quest.staged && quest.status==='complete') {
+      const steps=node('ul',undefined,'quest-checklist');
+      steps.append(node('li','☑ Claim the reward'),
+        node('li',(quest.planted?'☑':'☐')+' Plant it in a room you own'),
+        node('li',(quest.learned?'☑':'☐')+' Speak to the plant to learn '+quest.power));
+      section.append(steps);
+    }
+    if (quest.status==='open') {
+      section.append(node('p','Starts in '+quest.start_name+'.'));
+      if (quest.can_accept) section.append(button('Accept quest','accept quest '+quest.id,'Accept quest: '+quest.title));
+    }
+    entries.push(section);
+  }
+  $('quest-log').replaceChildren(...(entries.length?entries:[node('p','Visit the Oracle Otter at Oracle Peak to receive a quest.')]));
+}
+
+function roomOptions(select, includeCurrent) {
+  const rooms = [...state.directory].sort((a,b)=>a.name.localeCompare(b.name));
+  select.replaceChildren(...rooms.filter(room=>includeCurrent||room.id!==state.room.id).map(room=>{
+    const option=node('option',room.name);
+    option.value=room.id;
+    return option;
+  }));
+}
+function openTeleporter() {
+  roomOptions($('teleport-room'),false);
+  $('teleport-dialog').showModal();
+}
+$('teleport-cancel').onclick=()=>$('teleport-dialog').close();
+$('teleport-form').onsubmit=event=>{
+  event.preventDefault();
+  const option=$('teleport-room').selectedOptions[0];
+  if (!option) return;
+  $('teleport-dialog').close();
+  send('teleport to '+option.value,'Use teleporter → '+option.textContent);
+};
+$('publish-quest').onclick=()=>{
+  $('publish-form').reset();
+  $('publish-dialog').showModal();
+};
+$('publish-cancel').onclick=()=>$('publish-dialog').close();
+$('publish-form').onsubmit=event=>{
+  event.preventDefault();
+  const title=$('quest-title').value.trim().replaceAll('|',' ');
+  const clue=$('quest-clue').value.trim().replace(/\s+/g,' ');
+  if (!title||!clue) return;
+  $('publish-dialog').close();
+  send('design quest '+title+' | '+clue,'Publish quest: '+title);
+};
+
+$('account-name').onclick=()=>{$('new-display-name').value=state.display_name||state.username||state.user;$('account-error').textContent='';$('account-dialog').showModal();};
+$('cancel-account').onclick=()=>$('account-dialog').close();
+$('account-form').onsubmit=async event=>{
+ event.preventDefault();
+ try{await api('account/name',{display_name:$('new-display-name').value});$('account-dialog').close();render(await api('state'));}
+ catch(error){$('account-error').textContent=error.message;}
+};

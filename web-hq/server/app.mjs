@@ -5,6 +5,7 @@ import {studioLabImages,labImageRoute} from './studio-lab-images.mjs';
 import {studioLab,labRoute} from './studio-lab.mjs';
 import {studioTopbotPrint} from './studio-topbot-print.mjs';
 import {studioTopbot,topbotRoute} from './studio-topbot.mjs';
+import {studioSundial,sundialRoute} from './studio-sundial.mjs';
 import {studioSession,sessionDigest as digest} from './studio-session.mjs';
 import {readPolicy,writePolicy,requireStudentCapability} from './studio-policy.mjs';
 import {checkCompletion,readEdits,applyEdits,EditReplyError} from './targeted-edits.mjs';
@@ -101,6 +102,11 @@ export async function api(req,env){
   if(publicBoard){const pid=publicBoard[1];const board=await first(db,'SELECT p.id FROM projects p JOIN boards b ON b.project_id=p.id WHERE p.id=? AND b.enabled=1 AND p.published_id IS NOT NULL AND p.trashed=0',pid);if(!board)fail(404,'This leaderboard is not available.');
    if(req.method==='GET')return json({scores:await all(db,url.searchParams.get('order')==='asc'?'SELECT id,name,score,created FROM scores WHERE project_id=? ORDER BY score ASC,created ASC,id ASC LIMIT 50':'SELECT id,name,score,created FROM scores WHERE project_id=? ORDER BY score DESC,created ASC,id ASC LIMIT 50',pid)});
    if(req.method==='POST'){const b=await body(req,3000),name=text(b.name,'Player name',30),score=b.score;if(!Number.isSafeInteger(score)||score<0||score>1000000000)fail(400,'Scores must be whole numbers from 0 to 1,000,000,000.');if(/[\x00-\x1f\x7f]/.test(name))fail(400,'Use a single-line player name.');const ip=req.headers.get('x-forwarded-for')?.split(',')[0]||req.headers.get('x-real-ip')||'local';await limit(db,'score:'+await digest(ip+':'+pid),10,60000);await limit(db,'board:'+pid,1000,86400000);const sid=id();await db.batch([query(db,'INSERT INTO scores(id,project_id,name,score,created) VALUES(?,?,?,?,?)',sid,pid,name,score,now()),query(db,'DELETE FROM scores WHERE project_id=? AND id NOT IN (SELECT id FROM (SELECT id FROM scores WHERE project_id=? ORDER BY score DESC,created ASC,id ASC LIMIT 100) high UNION SELECT id FROM (SELECT id FROM scores WHERE project_id=? ORDER BY score ASC,created ASC,id ASC LIMIT 100) low)',pid,pid,pid)],{activeProject:pid});return json({ok:true});}
+  }
+  const sundial=sundialRoute(path);
+  if(sundial){
+   const session=await studioSession(req,db);
+   return await studioSundial({req,match:sundial,env,user:session?.user,db,json,fail,body,requireStudentCapability});
   }
   const session=await studioSession(req,db);
   const user=session?.user;
