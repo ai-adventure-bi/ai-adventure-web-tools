@@ -18,6 +18,7 @@ function readProject(input){
  if(!meshes.length)bad(400,'The project is empty.');return meshes;
 }
 function disposeMeshes(meshes){for(const mesh of meshes){mesh.geometry.dispose();mesh.material.dispose();}}
+export function validateLabProject(packed){disposeMeshes(readProject({packed}));}
 function printMesh(meshes){
  try{if(!sceneConnectivity(meshes).connected)bad(409,'Floating parts found. Attach or remove detached sections before sending to print.');const group=new THREE.Group();for(const mesh of meshes){mesh.visible=true;group.add(mesh);}group.updateMatrixWorld(true);const result=new STLExporter().parse(group,{binary:true});return Buffer.from(result.buffer,result.byteOffset,result.byteLength);}finally{disposeMeshes(meshes);}
 }

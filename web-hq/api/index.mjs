@@ -5,7 +5,7 @@ export function createHandler({basePath='',environment=()=>process.env,database=
   const url=new URL(req.url,`https://${req.headers.host}`);
   if(typeof req.query?.route==='string'){url.pathname=basePath+'/'+req.query.route.replace(/^\//,'');url.searchParams.delete('route');}
   const internalPath=basePath?url.pathname.slice(basePath.length):url.pathname;
-  const maxBytes=/^\/api\/projects\/[^/]+\/media$/.test(internalPath)?4400000:650000;
+  const maxBytes=/^\/api\/projects\/[^/]+\/media$/.test(internalPath)?4400000:internalPath==='/api/studio/lab3d'?4050000:650000;
   let body;
   if(!['GET','HEAD'].includes(req.method)){
    if(req.body!==undefined)body=typeof req.body==='string'?req.body:Buffer.isBuffer(req.body)?req.body:JSON.stringify(req.body);

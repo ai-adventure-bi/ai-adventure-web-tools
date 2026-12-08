@@ -1,4 +1,5 @@
 import {vault} from './studio-vault.mjs';
+import {studioLab,labRoute} from './studio-lab.mjs';
 import {studioTopbotPrint} from './studio-topbot-print.mjs';
 import {studioTopbot,topbotRoute} from './studio-topbot.mjs';
 import {studioSession,sessionDigest as digest} from './studio-session.mjs';
@@ -104,6 +105,8 @@ export async function api(req,env){
   if(path==='/api/studio/topbot/print'||path==='/api/studio/topbot/print-room'){
    return await studioTopbotPrint({req,url,env,user,db,json,fail,body,limit,manages});
   }
+  const lab=labRoute(path);
+  if(lab)return await studioLab({req,url,match:lab,env,user,db,json,fail,body,limit});
   const topbot=topbotRoute(path);
   if(topbot)return await studioTopbot({req,url,match:topbot,env,user,db,json,fail,body,limit});
   if(!user)fail(401,'Sign in to visit your class.');

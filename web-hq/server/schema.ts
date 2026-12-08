@@ -38,6 +38,18 @@ export const topbotDesigns = sqliteTable('topbot_designs', {
   index('topbot_designs_by_class_queue').on(table.classId, table.queuedAt, table.ownerId, table.id)
 ]);
 
+export const labAccountProjects = sqliteTable('lab_account_projects', {
+  ownerId: text('owner_id').notNull().references(() => users.id),
+  id: text('id').notNull(),
+  classId: text('class_id').notNull().references(() => classes.id),
+  title: text('title').notNull(),
+  packed: text('packed').notNull(),
+  created: integer('created').notNull()
+}, table => [
+  primaryKey({columns: [table.ownerId, table.id]}),
+  index('lab_account_projects_listing').on(table.ownerId, table.classId, table.created, table.id)
+]);
+
 export const studioPolicyHistory = sqliteTable('studio_policy_history', {
   scope: text('scope').notNull(),
   classId: text('class_id').references(() => classes.id),

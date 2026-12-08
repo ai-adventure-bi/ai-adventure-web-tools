@@ -44,7 +44,7 @@ export function StudioPolicy({classroom, api, post}) {
       {Object.entries(studioTools).map(([tool, {label, capabilities}]) => {
         const rule = policy.rules[tool] ?? {enabled: true, hidden: false, blocked: []};
         return <fieldset key={tool} className="teacher-choices">
-          <legend>{label}{tool === 'topbot' ? ' (applies in account mode)' : tool !== 'webhq' && ' (applies after integration)'}</legend>
+          <legend>{label}{tool === 'lab3d' ? ' (account saves only)' : tool === 'topbot' ? ' (applies in account mode)' : tool !== 'webhq' && ' (applies after integration)'}</legend>
           <label><input type="checkbox" checked={rule.enabled} onChange={e => update(tool, {...rule, enabled: e.target.checked})}/> Available</label>
           {capabilities.map(capability => <label key={capability}>
             <input type="checkbox" checked={!rule.blocked.includes(capability)} onChange={e => update(tool, {...rule, blocked: e.target.checked ? rule.blocked.filter(value => value !== capability) : [...rule.blocked, capability]})}/>

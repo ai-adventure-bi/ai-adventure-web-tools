@@ -1,8 +1,11 @@
+import {validateLabProject} from '../3d-lab/lab/api.mjs';
 import {validateRecipe} from '../topbot/js/recipe-validation.js';
 import {createHandler} from '../web-hq/api/index.mjs';
 export default createHandler({basePath:'/web-hq',environment:()=>({
  STUDIO_TOPBOT_ACCOUNTS:process.env.WEB_HQ_TOPBOT_ACCOUNTS,
  validateTopbotRecipe:validateRecipe,
+ STUDIO_LAB_ACCOUNTS:process.env.WEB_HQ_LAB_ACCOUNTS,
+ validateLabProject,
  DATABASE_URL:process.env.WEB_HQ_DATABASE_URL,
  SUPABASE_URL:process.env.WEB_HQ_SUPABASE_URL,
  SUPABASE_SECRET_KEY:process.env.WEB_HQ_SUPABASE_SECRET_KEY,

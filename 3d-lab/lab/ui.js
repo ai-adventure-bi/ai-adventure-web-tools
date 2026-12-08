@@ -3,6 +3,7 @@ import {reviewSimplifiedModel} from './import-preview.js';
 import {readStoredProject} from './files.js';
 import {Workshop} from './workshop.js';
 import {setupTeacher} from './teacher-controller.js';
+import {mountAccountProjects} from './account-projects.js';
 import {mountWorkshopPanel} from './workshop-panel.js';
 mountWorkshopPanel();
 const $=id=>document.getElementById(id);
@@ -131,3 +132,51 @@ button('openApproved',resumeProject);
 button('finishProject',()=>persist(true));
 button('restoreApproved',async()=>{studentOnly();if(saveBusy)return;if(!confirm('Restore your teacher-approved model? Your current changes can be recovered with Undo. Your saved draft is kept until you save again.'))return;const epoch=++viewEpoch,file=await api('restore');if(epoch!==viewEpoch||teacherPreview)return;if(file.kind==='project'){const data=await readStoredProject(await fetch(file.url));if(epoch!==viewEpoch||teacherPreview)return;app.loadProject(data);}else await app.importGLB(file.url,()=>epoch===viewEpoch&&!teacherPreview);loadedVersion=file.version||loadedVersion;say('Teacher-approved model restored. Undo recovers your previous edits. Choose Save project or Send when ready.');});
 setupTeacher({app,api,say,button,base64,packed,download,setPreview:value=>{teacherPreview=value;viewEpoch++;clearTimeout(pollTimer);if(!value)scheduleStatus();},getPreview:()=>teacherPreview,setToken:value=>{token=value;if(!value){staffMode=false;$('staffGenerationNotice').hidden=true;}} ,startGeneration:async projectCode=>{studentOnly();if(app.objects.length&&app.revision!==savedRevision&&!confirm('Open teacher generation? Save a device copy first if you want to keep unsaved edits.'))return;document.querySelectorAll('.projectCode').forEach(el=>el.value=projectCode);code=projectCode;staffMode=true;localModel=false;viewEpoch++;loadedCode='';loadedVersion='';lastState=null;$('staffGenerationNotice').hidden=false;stage(0);syncImageControls();say('Teacher/admin mode: reuse this project for as many generations as needed. Tripo charges apply.');await status({passive:true});scheduleStatus();},canReview:()=>{if(saveBusy||imageBusy||modelImportBusy)throw Error('Wait for the current request to finish before opening teacher review.');}});
+
+function showAccountWorkshop() {
+  studentOnly();
+  if (!code) localModel = true;
+  stage(2);
+  document.querySelector('[data-stage="2"]').hidden = false;
+  document.querySelector('[data-stage="2"]').disabled = false;
+  app.changed();
+}
+
+void mountAccountProjects({
+  showWorkshop:showAccountWorkshop,
+  read() {
+    studentOnly();
+    if (code && !localModel) throw Error('Save this classroom project using its existing project controls.');
+    if (!app.objects.length) throw Error('Create or open a model first.');
+    const json = JSON.stringify(app.serialize());
+    return {json,revision:app.revision,epoch:viewEpoch,pack:() => packed(new Blob([json]))};
+  },
+  saved(snapshot) {
+    if (viewEpoch === snapshot.epoch && app.revision === snapshot.revision) {
+      savedRevision = snapshot.revision;
+      app.changed();
+    }
+  },
+  beforeOpen() {
+    studentOnly();
+    if (app.objects.length && app.revision !== savedRevision &&
+        !confirm('Open this model? Save a copy first if you want to keep unsaved edits.')) return;
+    const revision = app.revision, epoch = viewEpoch;
+    return data => {
+      studentOnly();
+      if (app.revision !== revision || viewEpoch !== epoch) throw Error('The Workshop changed. Choose the saved model again.');
+      app.loadProject(data);
+      viewEpoch++;
+      clearTimeout(pollTimer);
+      code = loadedCode = loadedVersion = '';
+      staffMode = false;
+      localModelName = 'model';
+      lastState = null;
+      document.querySelectorAll('.projectCode').forEach(field => field.value = '');
+      $('staffGenerationNotice').hidden = true;
+      $('export').textContent = 'Download edited STL';
+      savedRevision = app.revision;
+    };
+  },
+  opened:showAccountWorkshop
+});
