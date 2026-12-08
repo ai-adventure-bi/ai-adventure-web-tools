@@ -120,6 +120,13 @@
       "when": 1796738942350,
       "tag": "0016_lab_account_projects",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1796751858426,
+      "tag": "0017_lab_image_reviews",
+      "breakpoints": true
     }
   ]
 }

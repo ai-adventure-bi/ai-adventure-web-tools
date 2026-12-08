@@ -50,6 +50,22 @@ export const labAccountProjects = sqliteTable('lab_account_projects', {
   index('lab_account_projects_listing').on(table.ownerId, table.classId, table.created, table.id)
 ]);
 
+export const labImageReviews = sqliteTable('lab_image_reviews', {
+  id: text('id').notNull().primaryKey(),
+  ownerId: text('owner_id').notNull().references(() => users.id),
+  classId: text('class_id').notNull().references(() => classes.id),
+  title: text('title').notNull(),
+  mime: text('mime').notNull(),
+  dataUrl: text('data_url').notNull(),
+  status: text('status').notNull(),
+  created: integer('created').notNull(),
+  reviewedAt: integer('reviewed_at'),
+  reviewedBy: text('reviewed_by').references(() => users.id)
+}, table => [
+  index('lab_image_reviews_by_class').on(table.classId,table.created,table.id),
+  index('lab_image_reviews_by_owner').on(table.ownerId,table.classId,table.created,table.id)
+]);
+
 export const studioPolicyHistory = sqliteTable('studio_policy_history', {
   scope: text('scope').notNull(),
   classId: text('class_id').references(() => classes.id),

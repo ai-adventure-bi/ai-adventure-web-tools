@@ -1,7 +1,7 @@
 export const studioTools = {
   webhq: {label: 'Web HQ', capabilities: ['edit', 'ai', 'publish']},
   topbot: {label: 'TopBot', capabilities: ['save', 'print']},
-  lab3d: {label: '3D Lab', capabilities: ['save', 'ai', 'tripo', 'print']},
+  lab3d: {label: '3D Lab', capabilities: ['save', 'image', 'ai', 'tripo', 'print']},
   sundial: {label: 'Sundial', capabilities: ['play', 'ai']},
   ml: {label: 'Machine Learning Studio', capabilities: ['save', 'camera', 'microphone']}
 };

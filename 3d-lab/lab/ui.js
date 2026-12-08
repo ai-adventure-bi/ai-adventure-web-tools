@@ -3,6 +3,7 @@ import {reviewSimplifiedModel} from './import-preview.js';
 import {readStoredProject} from './files.js';
 import {Workshop} from './workshop.js';
 import {setupTeacher} from './teacher-controller.js';
+import {mountAccountImageReview} from './account-image-review.js';
 import {mountAccountProjects} from './account-projects.js';
 import {mountWorkshopPanel} from './workshop-panel.js';
 mountWorkshopPanel();
@@ -142,6 +143,7 @@ function showAccountWorkshop() {
   app.changed();
 }
 
+void mountAccountImageReview();
 void mountAccountProjects({
   showWorkshop:showAccountWorkshop,
   read() {

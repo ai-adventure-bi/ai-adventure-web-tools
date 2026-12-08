@@ -1,4 +1,5 @@
 import {vault} from './studio-vault.mjs';
+import {studioLabImages,labImageRoute} from './studio-lab-images.mjs';
 import {studioLab,labRoute} from './studio-lab.mjs';
 import {studioTopbotPrint} from './studio-topbot-print.mjs';
 import {studioTopbot,topbotRoute} from './studio-topbot.mjs';
@@ -105,6 +106,8 @@ export async function api(req,env){
   if(path==='/api/studio/topbot/print'||path==='/api/studio/topbot/print-room'){
    return await studioTopbotPrint({req,url,env,user,db,json,fail,body,limit,manages});
   }
+  const labImage=labImageRoute(path);
+  if(labImage)return await studioLabImages({req,url,match:labImage,env,user,db,json,fail,body,limit,manages});
   const lab=labRoute(path);
   if(lab)return await studioLab({req,url,match:lab,env,user,db,json,fail,body,limit});
   const topbot=topbotRoute(path);
