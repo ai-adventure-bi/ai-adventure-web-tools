@@ -1,3 +1,4 @@
+import {tripoAssetHost} from './tripo-hosts.mjs';
 import {randomInt,randomUUID,createHash} from 'node:crypto';
 import {normaliseCode,shortCode} from './codes.mjs';
 import {gunzipSync,gzipSync} from 'node:zlib';
@@ -72,7 +73,7 @@ export async function boundedDownload(url){
  const buffer=Buffer.concat(chunks);if(buffer.toString('ascii',0,4)!=='glTF')bad(502,'Tripo did not return a GLB mesh.');return buffer;
 }
 // Exact CDN hosts observed in authenticated successful Tripo tasks.
-const tripoAssetHost=host=>host==='tripo3d.ai'||host.endsWith('.tripo3d.ai')||host==='tripo-data.rg1.data.tripo3d.com'||host==='openapi-dl.data.tripo3d.com';
+
 function viewImages(task){
  const output=task.output?.generate_multiview_image??task.output;
  const images={};for(const name of ['front','left','back','right']){

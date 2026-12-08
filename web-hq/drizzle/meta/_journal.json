@@ -127,6 +127,13 @@
       "when": 1796751858426,
       "tag": "0017_lab_image_reviews",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1796752874362,
+      "tag": "0018_lab_generation",
+      "breakpoints": true
     }
   ]
 }

@@ -66,6 +66,27 @@ export const labImageReviews = sqliteTable('lab_image_reviews', {
   index('lab_image_reviews_by_owner').on(table.ownerId,table.classId,table.created,table.id)
 ]);
 
+export const labGenerationCredits = sqliteTable('lab_generation_credits', {
+  ownerId: text('owner_id').notNull().references(() => users.id),
+  classId: text('class_id').notNull().references(() => classes.id),
+  remaining: integer('remaining').notNull(),
+  lastClaim: text('last_claim'),
+  updatedBy: text('updated_by').references(() => users.id),
+  updatedAt: integer('updated_at')
+}, table => [primaryKey({columns:[table.ownerId,table.classId]})]);
+
+export const labGenerationJobs = sqliteTable('lab_generation_jobs', {
+  imageId: text('image_id').notNull().primaryKey().references(() => labImageReviews.id),
+  ownerId: text('owner_id').notNull().references(() => users.id),
+  classId: text('class_id').notNull().references(() => classes.id),
+  claim: text('claim').notNull(),
+  state: text('state').notNull(),
+  created: integer('created').notNull(),
+  taskId: text('task_id'),
+  releasedAt: integer('released_at'),
+  releasedBy: text('released_by').references(() => users.id)
+});
+
 export const studioPolicyHistory = sqliteTable('studio_policy_history', {
   scope: text('scope').notNull(),
   classId: text('class_id').references(() => classes.id),

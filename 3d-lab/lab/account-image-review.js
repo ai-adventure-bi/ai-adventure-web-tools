@@ -34,6 +34,13 @@ export async function mountAccountImageReview() {
   const notice = panel.querySelector('[role=status]');
   const more = panel.querySelector('[data-more-images]');
   const controls = panel.querySelector('fieldset');
+  const creditPanel = panel.querySelector('[data-generation-credits]');
+  const balance = creditPanel.querySelector('[data-credit-balance]');
+  const studentPicker = creditPanel.querySelector('select');
+  const creditInput = creditPanel.querySelector('input');
+  const setCredits = creditPanel.querySelector('[data-set-credits]');
+  let generationEnabled = false;
+  let students = [];
   let student = false;
   let busy = false;
   let nextOffset = null;
@@ -50,6 +57,77 @@ export async function mountAccountImageReview() {
   }
 
   const parameters = () => student ? new URLSearchParams() : new URLSearchParams({class:classPicker.value});
+
+  async function loadCredits() {
+    if (!generationEnabled || (!student && !classPicker.value)) return;
+    const credits = await jsonRequest(studioApi+'/studio/lab3d/credits?'+parameters());
+    if (student) {
+      balance.textContent = 'Generation credits available: '+credits.remaining;
+      return;
+    }
+    students = credits.students;
+    const selected = studentPicker.value;
+    studentPicker.replaceChildren(...students.map(person => new Option(person.name,person.id)));
+    if (students.some(person => person.id === selected)) studentPicker.value = selected;
+    setCredits.disabled = !students.length;
+    syncCreditInput();
+  }
+
+  function syncCreditInput() {
+    creditInput.value = students.find(person => person.id === studentPicker.value)?.remaining ?? '';
+  }
+  studentPicker.onchange = syncCreditInput;
+  setCredits.onclick = () => run(async () => {
+    if (!studentPicker.value || !creditInput.value || !creditInput.checkValidity()) throw Error('Choose a student and enter a balance from 0 to 100.');
+    await jsonRequest(studioApi+'/studio/lab3d/credits?'+parameters(),{
+      studentId:studentPicker.value,remaining:Number(creditInput.value)
+    });
+    await loadCredits();
+    notice.textContent = 'Credit balance saved.';
+  });
+
+  function renderGeneration(row,image) {
+    const result = document.createElement('p');
+    result.setAttribute('role','status');
+    const actions = document.createElement('div');
+    const path = studioApi+'/studio/lab3d/generation/'+image.id;
+    const query = '?'+parameters();
+    const labels = {none:'Ready to generate', starting:'Starting generation',
+      processing:'Generating', ready:'Model generated', failed:'Generation failed',
+      uncertain:'Ask your teacher to check the Tripo task history',upload_failed:'Image upload failed. You can retry.'};
+    function button(label,task) {
+      const control = document.createElement('button');
+      control.type = 'button';
+      control.textContent = label;
+      control.onclick = () => run(task);
+      actions.append(control);
+    }
+    function show(job) {
+      result.textContent = job.state === 'ready' && !job.released ? 'Model generated. Awaiting teacher release.' : labels[job.state];
+      actions.replaceChildren();
+      if (student && ['none','upload_failed'].includes(job.state)) button('Generate model',async () => {
+        if (!confirm('Use one classroom generation credit and send this approved image to Tripo?')) return;
+        show(await jsonRequest(path,{confirm:true}));
+        await loadCredits();
+      });
+      if (['ready','processing','starting','uncertain'].includes(job.state)) button('Check generation',refresh);
+      if (job.state === 'ready' && (!student || job.released)) {
+        const link = document.createElement('a');
+        link.href = path+'/model'+query;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'Open generated GLB';
+        actions.append(link);
+      }
+      if (!student && job.state === 'ready' && !job.released) button('Release model',async () => {
+        if (!confirm('Release this model after inspecting it?')) return;
+        show(await jsonRequest(path+'/release'+query,{confirm:true}));
+      });
+    }
+    async function refresh() { show(await jsonRequest(path+query)); }
+    row.append(result,actions);
+    button('Show generation options',refresh);
+  }
 
   function render(image) {
     const row = document.createElement('li');
@@ -76,6 +154,7 @@ export async function mountAccountImageReview() {
         row.append(button);
       }
     }
+    if (generationEnabled && image.status === 'approved') renderGeneration(row,image);
     picture.src = endpoint+'/'+image.id+'/file?'+parameters();
     return row;
   }
@@ -130,14 +209,19 @@ export async function mountAccountImageReview() {
       notice.textContent = labels[saved.status];
     });
   };
-  classPicker.onchange = () => run(load);
-  panel.querySelector('[data-refresh-images]').onclick = () => run(load);
+  const refreshPanel = async () => { await load(); await loadCredits(); };
+  classPicker.onchange = () => run(refreshPanel);
+  panel.querySelector('[data-refresh-images]').onclick = () => run(refreshPanel);
   more.onclick = () => run(() => load(nextOffset));
 
   try {
     const mode = await jsonRequest(studioApi+'/studio/lab3d?status=1');
     if (!mode.enabled || !mode.signedIn) return;
     student = mode.student;
+    generationEnabled = mode.generationEnabled;
+    creditPanel.hidden = !generationEnabled;
+    for (const label of creditPanel.querySelectorAll('[data-student-credits]')) label.hidden = student;
+    setCredits.hidden = student;
     form.hidden = !student;
     classPicker.closest('label').hidden = student;
     panel.hidden = false;
@@ -146,7 +230,7 @@ export async function mountAccountImageReview() {
         const {classes} = await jsonRequest(studioApi+'/me');
         for (const classroom of classes) classPicker.add(new Option(classroom.name,classroom.id));
       }
-      await load();
+      await refreshPanel();
     });
   } catch {
     // Account review is optional for the standalone Workshop.

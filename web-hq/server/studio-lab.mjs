@@ -8,7 +8,7 @@ export async function studioLab({req,url,match,env,user,db,json,fail,body,limit}
   if (env.STUDIO_LAB_ACCOUNTS !== '1') return json({enabled:false});
   const id = match[1];
   if (!id && req.method === 'GET' && url.searchParams.has('status')) {
-    return json({enabled:true,signedIn:Boolean(user),student:user?.role === 'student'});
+    return json({enabled:true,signedIn:Boolean(user),student:user?.role === 'student',generationEnabled:Boolean(env.labTripo)});
   }
   if (!user) fail(401,'Sign in to Web HQ to use Workshop account saves.');
   if (user.role !== 'student') fail(403,'Use a student account to save Workshop models.');

@@ -5,7 +5,12 @@
 <label>Image file<input name="image" type="file" accept="image/png,image/jpeg,image/webp" required></label>
 <img alt="Selected image preview" hidden><button type="submit">Send for teacher review</button></form>
 <label hidden>Classroom<select></select></label>
-<button type="button" data-refresh-images>Refresh images</button>
+<section data-generation-credits hidden>
+<p data-credit-balance></p>
+<label data-student-credits hidden>Student <select></select></label>
+<label data-student-credits hidden>Generation credits available <input type="number" min="0" max="100" step="1"></label>
+<button type="button" data-set-credits hidden>Save credit balance</button>
+</section><button type="button" data-refresh-images>Refresh images</button>
 <ul></ul><button type="button" data-more-images hidden>Show more images</button>
 </fieldset><p role="status" aria-live="polite"></p></details><p id="startError" class="error" role="alert"></p></section><nav id="journey" aria-label="Your creative journey" hidden><button data-stage="0" aria-current="step">1 · Create Image</button><button data-stage="1">2 · Generate 3D</button><button data-stage="2">3 · 3D Workshop</button></nav><p id="message" role="status" aria-live="polite">Start with an image, or explore the workshop with your own shapes.</p>
 <main id="labMain" hidden><section class="canvasPanel" aria-label="3D workshop"><div id="viewport"></div><div class="canvasHeading"><span class="pill">3D WORKSHOP</span><button id="frame">Fit view</button></div><div class="canvasFoot"><span id="selection">Tap a shape to select it</span><small>One finger: orbit · Two fingers: zoom / pan<br>Desktop: drag to orbit · right drag to pan</small></div><div id="empty"><span>✧</span><h2>3D Workshop</h2><p>Your approved sculpture will appear here.<br>Try adding a shape in the Workshop.</p><button id="explore">Explore the workshop →</button></div></section><aside>
