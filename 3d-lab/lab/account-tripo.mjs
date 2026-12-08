@@ -8,7 +8,7 @@ export function accountTripo(key, fetcher=fetch) {
   if (!key) return undefined;
   async function call(path,body) {
     let response;
-    try { response = await fetcher('https://openapi.tripo3d.com/v3/'+path,{
+    try { response = await fetcher('https://openapi.tripo3d.ai/v3/'+path,{
       method:body ? 'POST' : 'GET', redirect:'error',
       headers:{Authorization:'Bearer '+key,...(typeof body==='string'?{'content-type':'application/json'}:{})},
       body,signal:AbortSignal.timeout(30000)

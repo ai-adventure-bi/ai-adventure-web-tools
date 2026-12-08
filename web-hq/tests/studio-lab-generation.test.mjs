@@ -85,6 +85,7 @@ test('Tripo adapter uploads the reviewed bytes and uses the returned file token'
     return Response.json({code:0,data:options.body instanceof FormData ? {file_token:'file_one'} : {task_id:'task_one'}});
   });
   const file = await provider.upload({mime:'image/png',data_url:'data:image/png;base64,AAEC'});
+  assert.equal(calls[0].url,'https://openapi.tripo3d.ai/v3/files');
   assert.deepEqual([...new Uint8Array(await calls[0].options.body.get('file').arrayBuffer())],[0,1,2]);
   assert.equal(await provider.start(file),'task_one');
   assert.equal(JSON.parse(calls[1].options.body).input,'file_one');
