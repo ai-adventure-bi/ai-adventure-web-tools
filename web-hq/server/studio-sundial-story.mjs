@@ -2,7 +2,7 @@ export async function runSundialStory({origin, headers, payload, env, user, db, 
   const request=(path,data,timeout)=>fetch(new URL('/studio/'+path,origin),{
     method:'POST',headers,body:JSON.stringify(data),redirect:'error',signal:AbortSignal.timeout(timeout)
   });
-  const response=await request('story',payload,90000);
+  const response=await request('story',payload,120000);
   if(!response.ok)return {status:response.status,result:await response.json()};
   if(!response.headers.get('content-type')?.startsWith('application/x-ndjson')){
     throw new Error('Expected a Sundial story stream.');
@@ -20,7 +20,7 @@ export async function runSundialStory({origin, headers, payload, env, user, db, 
         const event=JSON.parse(buffer.slice(0,end));
         buffer=buffer.slice(end+1);
         if(event.type==='result')return {status:200,result:event.result};
-        if(event.type!=='provider'||!/^[a-f0-9]{48}$/.test(event.token)||++calls>5){
+        if(event.type!=='provider'||!/^[a-f0-9]{48}$/.test(event.token)||++calls>12){
           throw new Error('Invalid Sundial story request.');
         }
         const coding=event.request;
