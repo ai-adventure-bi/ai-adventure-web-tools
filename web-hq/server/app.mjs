@@ -106,7 +106,7 @@ export async function api(req,env){
   const sundial=sundialRoute(path);
   if(sundial){
    const session=await studioSession(req,db);
-   return await studioSundial({req,match:sundial,env,user:session?.user,db,json,fail,body,requireStudentCapability});
+   return await studioSundial({req,match:sundial,env,user:session?.user,db,json,fail,body,requireStudentCapability,heyotto,limit});
   }
   const session=await studioSession(req,db);
   const user=session?.user;
