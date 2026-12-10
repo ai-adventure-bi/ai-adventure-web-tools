@@ -7,6 +7,7 @@ export default createHandler({basePath:'/web-hq',environment:()=>({
  STUDIO_SUNDIAL_ORIGIN:process.env.WEB_HQ_SUNDIAL_ORIGIN,
  STUDIO_SUNDIAL_SECRET:process.env.WEB_HQ_SUNDIAL_SECRET,
  STUDIO_SUNDIAL_HEYOTTO:process.env.WEB_HQ_SUNDIAL_HEYOTTO,
+ STUDIO_SUNDIAL_STORY:process.env.WEB_HQ_SUNDIAL_STORY,
  STUDIO_TOPBOT_ACCOUNTS:process.env.WEB_HQ_TOPBOT_ACCOUNTS,
  validateTopbotRecipe:validateRecipe,
  STUDIO_LAB_ACCOUNTS:process.env.WEB_HQ_LAB_ACCOUNTS,

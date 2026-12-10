@@ -21,7 +21,7 @@ async function api(path,body){const r=await fetch(path==='logout'?'/web-hq/api/l
 function showLogin(){if(stream)stream.close();stream=null;$('login').hidden=false;$('world').hidden=true;$('logout').hidden=true;$('connection').textContent='Sign in to explore';state=null;currentRoom=null;welcomeText=null;questSignature=undefined;$('admin-link').hidden=true;$('class-link').hidden=true;$('account-name').hidden=true;seen.clear();$('story').replaceChildren()}
 function button(text,command,displayCommand){const b=node('button',text);b.type='button';b.onclick=()=>send(command,displayCommand);return b}
 function render(s,suppressArrival=false){state=s;$('login').hidden=true;$('world').hidden=false;$('logout').hidden=false;$('connection').textContent=(s.visitor?'Visiting '+s.world_name+' as ':'Connected as ')+(s.display_name||s.username||s.user);
- $('command-hint').textContent=s.heyottoPreview?'Try imagine followed by a story idea.':'Type an action or choose an exit.';
+ $('command-hint').textContent=s.storyPreview?'Try story followed by an action.':s.heyottoPreview?'Try imagine followed by a story idea.':'Type an action or choose an exit.';
  const r=s.room;const location=(s.world_id||'')+':'+r.id;const moved=currentRoom!==location;
  const notice = s.arrival_notice;
  if (notice && !seen.has(notice.id)) {
