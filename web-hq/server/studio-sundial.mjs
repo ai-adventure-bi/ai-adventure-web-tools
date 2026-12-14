@@ -17,14 +17,14 @@ export async function studioSundial({req, match, env, user, db, json, fail, body
   if(action==='command'){
     const input=await body(req,16384);
     if(typeof input?.id!=='string'||typeof input?.command!=='string')fail(400,'Enter a Sundial command.');
-    story=env.STUDIO_SUNDIAL_STORY==='1' && /^story(?:\s|$)/i.test(input.command.trim());
+    const command=input.command.trim().replace(/^story\s+/i,'');
+    if(!command || command.length>2000)fail(400,'Enter an action of up to 2000 characters.');
+    story=env.STUDIO_SUNDIAL_STORY==='1'&&!!user.key_saved;
     if(story){
-      await requireStudentCapability(db,user,'sundial','ai',fail);
-      if(!user.key_saved)fail(409,'Ask your teacher to connect HeyOtto in Web HQ.');
-      const command=input.command.trim().slice('story'.length).trim();
-      if(!command || command.length>2000)fail(400,'Type story followed by an action.');
-      Object.assign(payload,{id:input.id,command});
-    }else Object.assign(payload,{id:input.id,command:input.command});
+      try{await requireStudentCapability(db,user,'sundial','ai',fail);}
+      catch(error){if(error.status!==403)throw error;story=false;}
+    }
+    Object.assign(payload,{id:input.id,command});
   }
   let response,result;
   try{
