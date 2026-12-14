@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Machine Learning Studio</title><link rel="stylesheet" href="./style.css"><script type="module" src="./app.js"></script></head>
+<body><header><a href="/web-hq">← Web HQ</a><span id="account"></span></header><main>
+<h1>Machine Learning Studio</h1><p>Teach a computer to recognise things by showing it examples.</p>
+<p id="status" role="status">Checking your classroom access…</p>
+<div id="studio" hidden>
+<div class="mode" role="group" aria-label="Model type"><button id="image" aria-pressed="true">Image model</button><button id="sound" aria-pressed="false">Sound model</button></div>
+<div class="workspace">
+<section><h2>1. Collect examples</h2><div id="classes"></div><button id="add">+ Add class</button>
+<div class="capture"><video id="video" playsinline muted hidden></video><canvas id="meter" width="240" height="70" hidden></canvas><button id="start">Start camera</button><button id="stop" disabled>Stop capture</button></div><p id="capture-note">Capture different angles and backgrounds for each class.</p></section>
+<section><h2>2. Train</h2><p>Collect at least five examples of each class. The model learns an average pattern for each class from your examples.</p><button class="primary" id="train" disabled>Train model</button><p id="trained" role="status">Waiting for examples.</p></section>
+<section><h2>3. Test</h2><p>Show or play something new and compare the scores.</p><div id="predictions" aria-live="off"></div><strong id="winner"></strong><p>Scores show relative similarity, not certainty.</p></section>
+</div><p class="privacy">Camera frames and microphone audio are processed on this device. This prototype keeps examples and models in memory until you close or reload the page.</p></div></main></body></html>

@@ -3,6 +3,7 @@ import {validateLabProject,validateLabPrintProject} from '../3d-lab/lab/api.mjs'
 import {validateRecipe} from '../topbot/js/recipe-validation.js';
 import {createHandler} from '../web-hq/api/index.mjs';
 export default createHandler({basePath:'/web-hq',environment:()=>({
+ STUDIO_ML_PREVIEW:process.env.VERCEL_ENV==='preview'&&process.env.WEB_HQ_ML_PREVIEW==='1'?'1':'0',
  STUDIO_SUNDIAL_PREVIEW:process.env.VERCEL_ENV==='preview'?'1':'0',
  STUDIO_SUNDIAL_ORIGIN:process.env.WEB_HQ_SUNDIAL_ORIGIN,
  STUDIO_SUNDIAL_SECRET:process.env.WEB_HQ_SUNDIAL_SECRET,

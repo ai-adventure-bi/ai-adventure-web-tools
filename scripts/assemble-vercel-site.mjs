@@ -29,6 +29,8 @@ await cp(new URL('../3d-lab/dist/',import.meta.url),new URL('../_site/3d-lab/',i
 // Web HQ runs in a server function. Never copy its source, settings or classroom data into _site.
 if(process.env.VERCEL_ENV==='preview'&&process.env.WEB_HQ_SUNDIAL_ORIGIN)
   await cp(new URL('../sundial-preview/',import.meta.url),new URL('../_site/sundial/',import.meta.url),{recursive:true});
+if(process.env.VERCEL_ENV==='preview'&&process.env.WEB_HQ_ML_PREVIEW==='1')
+  await cp(new URL('../ml-preview/',import.meta.url),new URL('../_site/machine-learning/',import.meta.url),{recursive:true});
 await writeFile(new URL('../_site/.nojekyll',import.meta.url),'');
 
 console.log(`Assembled the public site in ${join(root.pathname,'_site')}`);

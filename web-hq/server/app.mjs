@@ -122,6 +122,16 @@ export async function api(req,env){
   }
 
   const manages=async cid=>user.role==='admin'||(user.role==='teacher'&&!!await first(db,'SELECT c.id FROM classes c WHERE c.id=? AND (c.teacher=? OR EXISTS(SELECT 1 FROM class_teachers ct WHERE ct.class_id=c.id AND ct.user_id=?))',cid,user.id,user.id));
+  if(path==='/api/studio/ml/access'){
+   if(env.STUDIO_ML_PREVIEW!=='1')fail(404,'Machine Learning Studio preview is unavailable.');
+   if(req.method!=='GET')fail(405,'Method not allowed.');
+   if(!user)fail(401,'Sign in to Web HQ.');
+   if(user.role!=='student'||!user.class_id)fail(403,'Use a student account.');
+   const capability=url.searchParams.get('capability');
+   if(capability!==null&&!['camera','microphone'].includes(capability))fail(400,'Unknown capture capability.');
+   await requireStudentCapability(db,user,'ml',capability||'preview',fail);
+   return json({id:user.id,name:user.name,classId:user.class_id});
+  }
   if(path==='/api/studio/topbot/print'||path==='/api/studio/topbot/print-room'){
    return await studioTopbotPrint({req,url,env,user,db,json,fail,body,limit,manages});
   }
