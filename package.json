@@ -7,5 +7,8 @@
   },
   "scripts": {
     "build": "npm --prefix web-hq ci && npm --prefix web-hq run build && node 3d-lab/lab/build.mjs && npm --prefix quake-quest ci && node quake-quest/scripts/update-snapshot.mjs && npm --prefix quake-quest run build && node scripts/assemble-vercel-site.mjs"
+  },
+  "dependencies": {
+    "@tensorflow/tfjs": "4.22.0"
   }
 }
