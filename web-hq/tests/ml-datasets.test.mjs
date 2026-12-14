@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
+import {studioMlDataset,validateDataset} from '../server/studio-ml.mjs';
+import {imageFeatures,audioFeatures,soundWindow,train,predict} from '../../ml-preview/model.js';
+const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
+const encode=f=>btoa(String.fromCharCode(...f.map(v=>Math.round(v*255))));
+const features=(r,g,b)=>imageFeatures(Uint8Array.from({length:4096},(_,i)=>[r,g,b,255][i%4]));
+const preview='data:image/jpeg;base64,/9j/2Q=='; // signature fixture; browser supplies real JPEGs
+const make=()=>({id:randomUUID(),title:'Colour test',mode:'image',version:3,trained:true,classes:[features(255,0,0),features(0,0,255)].map((f,i)=>({id:randomUUID(),name:i?'Blue':'Red',examples:Array(5).fill(encode(f)),previews:Array(5).fill(preview)}))});
+test('image and sound features and trained model restore',()=>{
+ const d=make();assert.deepEqual(validateDataset(d,fail),d);const model=train(d.classes.map(c=>({...c,examples:c.examples.map(e=>Array.from(atob(e),x=>x.charCodeAt(0)/255))})));
+ assert.equal(model.accuracy,1);assert.equal(predict(model,features(0,0,255)).scores[0].name,'Blue');
+ assert.equal(soundWindow(Array(20).fill(audioFeatures(new Uint8Array(1024),44100,2048))).length,57);
+ assert.throws(()=>validateDataset({...d,classes:[{...d.classes[0],previews:[]},d.classes[1]]},fail),{status:400});
+ assert.throws(()=>validateDataset({...d,classes:[{...d.classes[0],previews:Array(5).fill('data:text/html;base64,AAAA')},d.classes[1]]},fail),{status:400});
+});
+test('private models, teacher approval, classroom copy and withdrawal',async()=>{
+ const sql=new DatabaseSync(':memory:');
+ sql.exec("CREATE TABLE ml_datasets(id TEXT PRIMARY KEY,owner_id TEXT,class_id TEXT,title TEXT,mode TEXT,dataset TEXT,created INTEGER,visibility TEXT);CREATE TABLE studio_policy_history(scope TEXT,revision INTEGER,settings TEXT);CREATE TABLE users(id TEXT,name TEXT);INSERT INTO users VALUES('a','A'),('b','B'),('t','Teacher')");
+ const db={prepare(statement){return {bind(...args){const q=sql.prepare(statement);return {async first(){return q.get(...args)||null},async all(){return {results:q.all(...args)}},async run(){return {meta:{changes:Number(q.run(...args).changes)}}}}}}}};
+ const a={id:'a',role:'student',class_id:'one'},b={id:'b',role:'student',class_id:'one'},other={id:'b',role:'student',class_id:'two'},t={id:'t',role:'teacher'};
+ const request=(user,method='GET',id=null,input={},classId=user.class_id||'one')=>studioMlDataset({req:{method,headers:new Headers({'X-Studio-Account':user.id})},url:new URL('https://test/?class='+classId),match:[null,id],env:{STUDIO_ML_PREVIEW:'1'},user,db,json:v=>v,fail,body:async()=>input,limit:async()=>{},manages:async cid=>cid==='one'});
+ const d=make();await request(a,'POST',null,d);
+ assert.equal((await request(a)).datasets.length,1);assert.equal((await request(b)).datasets.length,0);
+ await assert.rejects(request(b,'GET',d.id),{status:404});
+ await request(a,'PATCH',d.id,{action:'share'});assert.equal((await request(b)).datasets.length,0);
+ await assert.rejects(request(b,'PATCH',d.id,{action:'approve'}),{status:403});
+ assert.equal((await request(t)).datasets[0].visibility,'pending');
+ await request(t,'PATCH',d.id,{action:'approve'});assert.equal((await request(b,'GET',d.id)).classes.length,2);
+ assert.equal((await request(other)).datasets.length,0);await assert.rejects(request(other,'GET',d.id),{status:404});
+ await assert.rejects(request(t,'GET',d.id,{},'two'),{status:404});
+ await assert.rejects(request(b,'DELETE',d.id),{status:404});
+ const copy={...d,id:randomUUID(),title:'My copy'};await request(b,'POST',null,copy);
+ await request(a,'PATCH',d.id,{action:'withdraw'});assert.equal((await request(b)).datasets.length,1);
+ const teacher=make();await request(t,'POST',null,teacher);assert.equal((await request(b,'GET',teacher.id)).visibility,'teacher');
+ sql.prepare('INSERT INTO studio_policy_history VALUES(?,?,?)').run('class:one',1,JSON.stringify({rules:{ml:{enabled:true,blocked:['share']}}}));
+ await assert.rejects(request(a,'PATCH',d.id,{action:'share'}),{status:403});
+ sql.close();
+});
