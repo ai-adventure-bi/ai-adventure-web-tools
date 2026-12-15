@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {ENGINE,weightShapes} from '../../ml-preview/neural-format.js';
 import {DatabaseSync} from 'node:sqlite';
 import {studioMlDataset,validateDataset} from '../server/studio-ml.mjs';
 import {imageFeatures,audioFeatures,soundWindow,train,predict} from '../../ml-preview/model.js';
@@ -37,5 +38,11 @@ test('private models, teacher approval, classroom copy and withdrawal',async()=>
  const teacher=make();await request(t,'POST',null,teacher);assert.equal((await request(b,'GET',teacher.id)).visibility,'teacher');
  sql.prepare('INSERT INTO studio_policy_history VALUES(?,?,?)').run('class:one',1,JSON.stringify({rules:{ml:{enabled:true,blocked:['share']}}}));
  await assert.rejects(request(a,'PATCH',d.id,{action:'share'}),{status:403});
+ sql.exec("DELETE FROM studio_policy_history");
+ const dim=2, weights=weightShapes(dim,2).map(shape=>Buffer.alloc(4*shape.reduce((a,b)=>a*b)).toString('base64'));
+ const modern={id:randomUUID(),title:'Sound group',mode:'sound',version:4,engine:ENGINE.sound,dim,trained:true,classes:['Background noise','Clap'].map(name=>({id:randomUUID(),name,examples:Array(8).fill(Buffer.alloc(dim*2).toString('base64')),previews:Array(8).fill(preview)})),neural:{engine:ENGINE.sound,dim,weights,accuracy:1,confusion:[[2,0],[0,2]],validationCount:4,history:[{epoch:1,loss:.3,accuracy:1,valLoss:.3,valAccuracy:1}]}};
+ const saved=await request(a,'POST',null,modern);assert.equal(saved.id,modern.id);
+ const library=await request(a);assert.ok(library.datasets.some(d=>d.id===modern.id&&d.mine));assert.equal(library.datasets[0].mine,true);
+ const restored=await request(a,'GET',modern.id);assert.deepEqual(restored.neural.weights,weights);assert.equal(restored.classes[0].name,'Background noise');
  sql.close();
 });

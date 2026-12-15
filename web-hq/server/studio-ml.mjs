@@ -65,7 +65,7 @@ export async function studioMlDataset({req,url,match,env,user,db,json,fail,body,
    if(!row)fail(404,'Saved model not found.');
    const {dataset,...meta}=row;return json({...JSON.parse(dataset),...meta,mine:meta.owner_id===user.id});
   }
-  const {results}=await query('SELECT '+fields+' FROM ml_datasets WHERE class_id=? AND '+visible+' ORDER BY created DESC,id DESC LIMIT 250',classId,user.id).all();
+  const {results}=await query('SELECT '+fields+' FROM ml_datasets WHERE class_id=? AND '+visible+' ORDER BY CASE WHEN owner_id=? THEN 0 ELSE 1 END,created DESC,id DESC LIMIT 250',classId,user.id,user.id).all();
   return json({datasets:results.map(r=>({...r,mine:r.owner_id===user.id}))});
  }
  if(req.method==='DELETE'&&id){

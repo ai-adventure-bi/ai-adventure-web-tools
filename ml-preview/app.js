@@ -2,7 +2,7 @@ import {MIN_EXAMPLES,BACKGROUND_NAME,isBackground,trainingIssue} from './trainin
 import {prepareEngine,embedImage,embedSound,trainNeural,predictNeural,exportNeural,restoreNeural} from './neural-engine.js';
 import {ENGINE,MAX_EXAMPLES,encodeEmbedding as encode,decodeEmbedding as decode} from './neural-format.js';
 const $=id=>document.getElementById(id);
-let mode='image',classes=[],model=null,stream=null,audio=null,analyser=null,timer=null,epoch=0,account=null,starting=false,checking=false,history=[],collecting=null,ready=false,uploading=false,datasetBusy=false,dirty=false,liveSpectrum=[],training=false,cancelTraining=false,soundInfo=null,predicting=false,lastPrediction=0,activeClass=null;
+let mode='image',classes=[],model=null,stream=null,audio=null,analyser=null,timer=null,epoch=0,account=null,starting=false,checking=false,history=[],collecting=null,ready=false,uploading=false,datasetBusy=false,dirty=false,liveSpectrum=[],training=false,cancelTraining=false,soundInfo=null,predicting=false,lastPrediction=0,activeClass=null,audioSource=null;
 const canvas=document.createElement('canvas');canvas.width=canvas.height=224;
 const ctx=canvas.getContext('2d',{willReadFrequently:true});
 const makeClass=name=>({id:crypto.randomUUID(),name,examples:[],previews:[]});
@@ -16,7 +16,7 @@ function status(text){$('status').textContent=text;$('status').hidden=!text;}
 function renderClasses(){
  const audioControls=$('audio-controls');$('audio-home').append(audioControls);
  $('classes').replaceChildren(...classes.map(c=>{
-  const card=document.createElement('div');card.className='class'+(mode==='sound'&&isBackground(c.name)?' background':'');
+  const card=document.createElement('div');card.className='class'+(mode==='sound'?' sound-class':'')+(mode==='sound'&&isBackground(c.name)?' background':'');
   const expanded=activeClass===c.id;card.classList.toggle('expanded',expanded);
   const background=mode==='sound'&&classes.find(x=>isBackground(x.name))===c;
   const input=document.createElement('input');input.value=c.name;input.maxLength=40;input.setAttribute('aria-label','Class name');
@@ -29,8 +29,8 @@ function renderClasses(){
    capture.setAttribute('aria-label','Upload images for '+c.name);capture.disabled=uploading||datasetBusy||c.examples.length>=MAX_EXAMPLES;
    capture.onchange=()=>uploadExamples(c,[...capture.files]);
   }else{
-   capture=document.createElement('button');capture.textContent='Record 1 second';capture.disabled=!ready||!!collecting||uploading||datasetBusy||c.examples.length>=MAX_EXAMPLES;
-   capture.onclick=()=>{collecting={target:c,frames:[],spectra:[]};renderClasses();status(background?'Recording background noise...':'Recording now - make your sound!');};
+   capture=document.createElement('button');capture.textContent=background?'Record '+Math.min(20,MAX_EXAMPLES-c.examples.length)+' seconds':'Record 1 second';capture.disabled=!ready||!!collecting||uploading||datasetBusy||c.examples.length>=MAX_EXAMPLES;
+   capture.onclick=()=>{const windows=background?Math.min(20,MAX_EXAMPLES-c.examples.length):1;collecting={target:c,frames:[],spectra:[],windows};renderClasses();status(background?'Recording the room. Stay quiet for '+windows+' seconds.':'Recording now - make your sound!');};
   }
   const remove=document.createElement('button');remove.textContent='Undo example';remove.disabled=!!collecting||uploading||datasetBusy||!c.examples.length;
   remove.onclick=()=>{c.examples.pop();c.previews.pop();invalidate();renderClasses();};
@@ -43,20 +43,20 @@ function renderClasses(){
    const x=document.createElement('button');x.textContent='×';x.title='Remove sample '+(i+1);x.disabled=uploading||datasetBusy||!!collecting;x.onclick=()=>{c.examples.splice(i,1);c.previews.splice(i,1);invalidate();renderClasses();};
    figure.append(view,x);gallery.append(figure);
   });
-  if(collecting?.target===c){const live=document.createElement('div');live.className='sample recording';const cv=document.createElement('canvas');cv.id='recording-spectrum';cv.width=160;cv.height=80;const badge=document.createElement('small');badge.id='recording-label';badge.textContent='Recording…';live.append(cv,badge);gallery.prepend(live);paintSpectrum(cv,collecting.spectra,soundInfo.frames);}
+  if(collecting?.target===c){const live=document.createElement('div');live.className='sample recording';const cv=document.createElement('canvas');cv.id='recording-spectrum';cv.width=320;cv.height=150;const badge=document.createElement('small');badge.id='recording-label';badge.textContent='Recording…';live.append(cv,badge);gallery.prepend(live);paintSpectrum(cv,collecting.spectra.slice(-soundInfo.frames),soundInfo.frames);}
   const download=document.createElement('button');download.textContent='Download class';download.disabled=!c.examples.length;download.onclick=()=>downloadJson(c.name+'-dataset.json',{type:'studio-ml-class',version:4,engine:ENGINE[mode],dim:c.examples[0].length,mode,name:c.name,examples:c.examples.map(encode),previews:c.previews});
   const importFile=document.createElement('input');importFile.type='file';importFile.accept='.json,application/json';importFile.setAttribute('aria-label','Import class dataset');importFile.disabled=uploading||datasetBusy||!!collecting;importFile.onchange=()=>importClass(c,importFile.files[0]);
   const head=document.createElement('div');head.className='class-head';head.append(input,count);card.append(head);
   const toggle=document.createElement('button');toggle.className='class-toggle';toggle.textContent=expanded?'Done':mode==='image'?'Add images':'Add sounds';toggle.setAttribute('aria-expanded',String(expanded));toggle.disabled=!!collecting||uploading||datasetBusy;
   toggle.onclick=()=>{activeClass=expanded?null:c.id;if(expanded&&mode==='sound'&&(stream||starting)){resetCapture();renderModel();}else renderClasses();};card.append(toggle);
   const body=document.createElement('div');body.className='class-body';body.hidden=!expanded;
-  if(background){const hint=document.createElement('p');hint.className='class-hint';hint.textContent='Record the room without making your chosen sound.';body.append(hint);}
+  if(background){const hint=document.createElement('p');hint.className='class-hint';hint.textContent='Record ordinary room sounds in one go. Each second becomes a training example.';body.append(hint);}
   if(mode==='sound'&&expanded){audioControls.hidden=false;body.append(audioControls);}
   if(mode==='image'){
    const label=document.createElement('label');label.className='file-drop';label.textContent='Choose images from your device';label.append(capture);controls.append(label);
    label.ondragover=e=>{e.preventDefault();if(!capture.disabled)label.classList.add('dragging');};label.ondragleave=()=>label.classList.remove('dragging');label.ondrop=e=>{e.preventDefault();label.classList.remove('dragging');if(!capture.disabled)uploadExamples(c,[...e.dataTransfer.files]);};
   }else controls.append(capture);
-  body.append(controls,gallery);
+  body.append(controls,gallery);if(mode==='sound'&&c.previews.length){const axis=document.createElement('p');axis.className='spectrum-axis';axis.textContent='Each picture: frequency (bottom to top) · time (left to right)';body.append(axis);}
   const options=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Class options';options.append(summary,remove,del,download);
   const label=document.createElement('label');label.textContent='Import saved class';label.append(importFile);options.append(label);body.append(options);card.append(body);return card;
  }));
@@ -64,6 +64,7 @@ function renderClasses(){
  $('save-shell').hidden=!classes.some(c=>c.examples.length);
  $('add').disabled=!!collecting||uploading||datasetBusy||classes.length>=6;
  $('save-dataset').disabled=datasetBusy||uploading||!!collecting||!classes.some(c=>c.examples.length);
+ scheduleWires();
  const issue=trainingIssue(mode,classes);
  $('train').disabled=!!collecting||uploading||datasetBusy||!!issue;
  $('train-hint').textContent=issue?(issue.includes('Background noise')?issue:'Add 8 examples to every class.'):'Your examples are ready!';$('advanced').hidden=!!issue;$('trained').hidden=!training&&!model;
@@ -89,8 +90,8 @@ function showMetrics(history,confusion){
  const table=$('confusion');table.replaceChildren();if(confusion){const caption=document.createElement('caption');caption.textContent='Validation: actual rows, predicted columns';table.append(caption);const header=document.createElement('tr');header.append(document.createElement('th'));classes.forEach(c=>{const th=document.createElement('th');th.textContent=c.name;header.append(th);});table.append(header);confusion.forEach((row,i)=>{const tr=document.createElement('tr'),th=document.createElement('th');th.textContent=classes[i].name;tr.append(th);row.forEach((v,j)=>{const td=document.createElement('td');td.textContent=v;if(i===j)td.className='correct';tr.append(td);});table.append(tr);});}
  $('chart-legend').hidden=!history.length;table.hidden=!confusion;$('diagnostics').hidden=!history.length;
 }
-function resetCapture(){epoch++;if(training)cancelTraining=true;starting=false;ready=false;collecting=null;clearInterval(timer);timer=null;stream?.getTracks().forEach(t=>t.stop());stream=null;audio?.close().catch(()=>{});audio=null;analyser=null;history=[];liveSpectrum=[];uploading=false;$('test-image').hidden=true;$('meter').hidden=true;$('sound-label').hidden=true;$('test-spectrum').hidden=true;$('stop').disabled=true;$('start').disabled=false;$('predictions').replaceChildren();$('winner').textContent='';renderClasses();$('test-start').textContent='Start microphone';}
-function clearAccount(){resetCapture();classes=[];releaseModel();account=null;['saved-datasets','teacher-datasets','shared-datasets','pending-datasets'].forEach(id=>$(id).replaceChildren());$('studio').hidden=true;$('save-shell').hidden=true;$('account').textContent='';}
+function resetCapture(){epoch++;if(training)cancelTraining=true;starting=false;ready=false;collecting=null;clearInterval(timer);timer=null;stream?.getTracks().forEach(t=>t.stop());stream=null;audioSource?.disconnect();audioSource=null;audio?.close().catch(()=>{});audio=null;analyser=null;history=[];liveSpectrum=[];uploading=false;$('test-image').hidden=true;$('meter').hidden=true;$('sound-label').hidden=true;$('time-axis').hidden=true;$('test-spectrum').hidden=true;$('stop').disabled=true;$('start').disabled=false;$('predictions').replaceChildren();$('winner').textContent='';renderClasses();$('test-start').textContent='Start microphone';}
+function clearAccount(){resetCapture();classes=[];releaseModel();account=null;['saved-datasets','teacher-datasets','shared-datasets','pending-datasets'].forEach(id=>$(id).replaceChildren());$('studio').hidden=true;$('save-shell').hidden=true;if($('save-dialog').open)$('save-dialog').close();$('account').textContent='';}
 function setMode(next){
  activeClass=null;resetCapture();mode=next;
  $('image').setAttribute('aria-pressed',String(mode==='image'));
@@ -153,10 +154,19 @@ async function uploadExamples(c,files){
 function paintSpectrum(c,frames,width){const g=c.getContext('2d');g.fillStyle='#101321';g.fillRect(0,0,c.width,c.height);const w=c.width/width,h=c.height/64;frames.forEach((column,x)=>column.forEach((v,y)=>{g.fillStyle='hsl('+Math.round(250-205*v)+' 90% '+Math.round(8+72*v)+'%)';g.fillRect(Math.floor(x*w),Math.floor(c.height-(y+1)*h),Math.ceil(w),Math.ceil(h));}));}
 async function finishRecording(sample,generation){
  uploading=true;
- if($('recording-label'))$('recording-label').textContent='Saving sample…';
- try{const vector=await embedSound(sample.frames);if(generation!==epoch||!account)return;
-  const c=document.createElement('canvas');c.width=160;c.height=80;paintSpectrum(c,sample.spectra,sample.spectra.length);const preview=thumbnail(c);
-  sample.target.examples.push(vector);sample.target.previews.push(preview);invalidate();status('Recorded example for '+sample.target.name+'.');
+ const label=$('recording-label'),count=soundInfo.frames,results=[];
+ try{
+  for(let i=0;i<sample.windows;i++){
+   if(generation!==epoch||!account)return;
+   if(label)label.textContent='Preparing sample '+(i+1)+' / '+sample.windows;
+   const start=i*count,end=start+count,frames=sample.frames.slice(start,end),spectra=sample.spectra.slice(start,end);
+   const vector=await embedSound(frames);if(generation!==epoch||!account)return;
+   const c=document.createElement('canvas');c.width=320;c.height=150;paintSpectrum(c,spectra,spectra.length);
+   results.push({vector,preview:thumbnail(c)});
+  }
+  if(generation!==epoch||!account)return;
+  for(const item of results){sample.target.examples.push(item.vector);sample.target.previews.push(item.preview);}
+  invalidate();status('Added '+results.length+' sound '+(results.length===1?'sample':'samples')+' to '+sample.target.name+'.');
  }catch(error){if(generation===epoch)status(error.message);}
  finally{if(generation===epoch){uploading=false;renderClasses();renderModel();}}
 }
@@ -165,10 +175,10 @@ function tick(){
  const spectrum=new Float32Array(analyser.frequencyBinCount);analyser.getFloatFrequencyData(spectrum);
  const frame=Array.from({length:soundInfo.bins},(_,i)=>{const at=i*44100/audio.sampleRate,lo=Math.floor(at),a=Number.isFinite(spectrum[lo])?Math.max(-140,spectrum[lo]):-140,b=Number.isFinite(spectrum[lo+1])?Math.max(-140,spectrum[lo+1]):a;return a+(b-a)*(at-lo);});
  history.push(frame);if(history.length>soundInfo.frames)history.shift();
- const bands=Array.from({length:64},(_,i)=>{const lo=Math.floor(i*frame.length/64),hi=Math.max(lo+1,Math.floor((i+1)*frame.length/64));return Math.max(0,Math.min(1,(Math.max(...frame.slice(lo,hi))+100)/80));});
+ const bands=Array.from({length:64},(_,i)=>{const lo=Math.floor(i*frame.length/64),hi=Math.max(lo+1,Math.floor((i+1)*frame.length/64));return Math.max(0,Math.min(1,(Math.max(...frame.slice(lo,hi))+125)/95));});
  liveSpectrum.push(bands);if(liveSpectrum.length>80)liveSpectrum.shift();paintSpectrum($('meter'),liveSpectrum,80);
  if(model){$('test-spectrum').hidden=false;paintSpectrum($('test-spectrum'),liveSpectrum,80);}
- if(collecting){collecting.frames.push(frame);collecting.spectra.push(bands);const cv=$('recording-spectrum');if(cv){paintSpectrum(cv,collecting.spectra,soundInfo.frames);$('recording-label').textContent='Recording '+Math.round(collecting.frames.length/soundInfo.frames*100)+'%';}if(collecting.frames.length>=soundInfo.frames){const sample=collecting;collecting=null;void finishRecording(sample,epoch);}}
+ if(collecting){collecting.frames.push(frame);collecting.spectra.push(bands);const total=soundInfo.frames*collecting.windows,cv=$('recording-spectrum');if(cv){paintSpectrum(cv,collecting.spectra.slice(-soundInfo.frames),soundInfo.frames);$('recording-label').textContent='Recording '+Math.max(0,Math.ceil((total-collecting.frames.length)/soundInfo.frames))+' s left';}if(collecting.frames.length>=total){const sample=collecting;collecting=null;void finishRecording(sample,epoch);}}
  if(!model||datasetBusy||uploading||collecting||predicting||history.length!==soundInfo.frames||performance.now()-lastPrediction<180)return;
  const generation=epoch,trained=model,frames=history.slice();predicting=true;lastPrediction=performance.now();
  void (async()=>{try{const vector=await embedSound(frames);if(generation===epoch&&trained===model)await showPrediction(vector,trained,generation);}catch(error){if(generation===epoch)status(error.message);}finally{predicting=false;}})();
@@ -196,7 +206,7 @@ async function start(){
   if(generation!==epoch||document.hidden)return;
   if(!sameAccount(after,account)){clearAccount();return;}
   stream=acquired;acquired=null;audio=context;context=null;
-  analyser=audio.createAnalyser();analyser.fftSize=2048;analyser.smoothingTimeConstant=0;audio.createMediaStreamSource(stream).connect(analyser);$('meter').hidden=false;$('sound-label').hidden=false;
+  analyser=audio.createAnalyser();analyser.fftSize=2048;analyser.smoothingTimeConstant=0;audioSource=audio.createMediaStreamSource(stream);audioSource.connect(analyser);await audio.resume();if(generation!==epoch||!stream)return;$('meter').hidden=false;$('sound-label').hidden=false;$('time-axis').hidden=false;
   if(generation!==epoch)return;
   stream.getTracks().forEach(t=>t.addEventListener('ended',()=>{if(generation===epoch)resetCapture();}));
   ready=true;$('stop').disabled=false;renderClasses();status('Capture ready.');renderModel();timer=setInterval(tick,1024/44100*1000);
@@ -212,11 +222,11 @@ async function recheck(){
 }
 async function datasetRequest(path='',method='GET',body){
  const response=await fetch('/web-hq/api/studio/ml/datasets'+path+'?class='+encodeURIComponent(account.classId),{method,cache:'no-store',headers:{'X-Studio-Account':account.id,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
- const data=await response.json();
- if(!response.ok)throw new Error(data.error||'Dataset request failed.');
+ const data=await response.json().catch(()=>null);
+ if(!response.ok||!data)throw new Error(data?.error||'The model library could not complete the request (HTTP '+response.status+'). Try again.');
  return data;
 }
-const datasetStatus=text=>{$('dataset-status').textContent=text;};
+const datasetStatus=text=>{$('dataset-status').textContent=text;$('save-feedback').textContent=text;};
 async function listDatasets(){
  const owner=account;
  try{
@@ -248,7 +258,7 @@ $('save-dataset').onclick=()=>datasetOperation(async owner=>{
  const dim=classes.find(c=>c.examples.length).examples[0].length;
  const data={id:crypto.randomUUID(),title,mode,version:4,engine:ENGINE[mode],dim,trained:!!model,neural:model?await exportNeural(model):null,classes:classes.map(c=>({id:c.id,name:c.name,examples:c.examples.map(encode),previews:c.previews}))};
  if(account!==owner)return;if(JSON.stringify(data).length>3900000)throw Error('Group too large to save. Download individual classes or remove some samples.');
- await datasetRequest('','POST',data);if(account!==owner)return;dirty=false;datasetStatus(account.role==='student'?'Model group saved to your account.':'Model group provided to the selected classroom.');await listDatasets();
+ datasetStatus('Saving your project…');const saved=await datasetRequest('','POST',data);if(account!==owner)return;if(saved.id!==data.id)throw Error('Save was not confirmed. Please try again.');const verified=await datasetRequest('/'+saved.id);if(account!==owner)return;if(verified.id!==saved.id)throw Error('The save could not be reopened. Please check the library.');dirty=false;datasetStatus('Saved and checked: '+saved.title);$('save-dialog').close();showView('library');await listDatasets();
 });
 function openDataset(id){
  if(dirty&&classes.some(c=>c.examples.length)&&!confirm('Replace your unsaved examples?'))return;
@@ -277,12 +287,18 @@ $('test-file').onchange=async event=>{
  catch(error){status(error.message);}
  finally{if(generation===epoch){uploading=false;renderClasses();$('test-file').disabled=!model;}}
 };
-$('save-from-test').onclick=()=>{$('save-shell').open=true;$('dataset-title').focus();};
-function showView(view){if(collecting||uploading||training)return;const library=view==='library';if(library&&(stream||starting)){resetCapture();renderModel();}$('work-area').hidden=library;$('library-area').hidden=!library;$('workspace-view').setAttribute('aria-pressed',String(!library));$('library-view').setAttribute('aria-pressed',String(library));}
+function openSave(){if($('save-dialog').open)return;datasetStatus('');$('save-dialog').showModal();$('dataset-title').focus();}
+$('save-shell').onclick=openSave;$('save-from-test').onclick=openSave;$('close-save').onclick=()=>{if(!datasetBusy)$('save-dialog').close();};$('save-dialog').addEventListener('cancel',e=>{if(datasetBusy)e.preventDefault();});
+function showView(view){if(collecting||uploading||training)return;const library=view==='library';if(library&&(stream||starting)){resetCapture();renderModel();}$('work-area').hidden=library;$('library-area').hidden=!library;$('workspace-view').setAttribute('aria-pressed',String(!library));$('library-view').setAttribute('aria-pressed',String(library));$('image').setAttribute('aria-pressed',String(!library&&mode==='image'));$('sound').setAttribute('aria-pressed',String(!library&&mode==='sound'));scheduleWires();}
+let wireFrame=0;
+function scheduleWires(){cancelAnimationFrame(wireFrame);wireFrame=requestAnimationFrame(drawWires);}
+function drawWires(){const svg=$('flow-lines'),work=document.querySelector('.workspace');if(!svg||!work||work.clientWidth===0)return;const bounds=work.getBoundingClientRect(),train=work.querySelector('[data-panel=train]').getBoundingClientRect(),test=work.querySelector('[data-panel=test]').getBoundingClientRect();svg.setAttribute('viewBox','0 0 '+bounds.width+' '+bounds.height);svg.replaceChildren();if(window.innerWidth<=1000)return;const ns='http://www.w3.org/2000/svg';function line(a,b){const path=document.createElementNS(ns,'path'),x=a.right-bounds.left,y=(a.top+a.bottom)/2-bounds.top,tx=b.left-bounds.left,ty=(b.top+b.bottom)/2-bounds.top,m=(x+tx)/2;path.setAttribute('d','M'+x+' '+y+' C'+m+' '+y+' '+m+' '+ty+' '+tx+' '+ty);svg.append(path);}for(const c of work.querySelectorAll('.class'))line(c.getBoundingClientRect(),train);line(train,test);}
+if(typeof ResizeObserver!=='undefined'){const observer=new ResizeObserver(scheduleWires);observer.observe(document.querySelector('.workspace'));for(const el of document.querySelectorAll('.workspace section'))observer.observe(el);}
+window.addEventListener('resize',scheduleWires);
 function setStep(step){if(!training&&(collecting||uploading))return;if(!training&&step!=='collect'&&step!=='test'&&(stream||starting)){resetCapture();renderModel();}if(!training&&step==='test'&&!model&&(stream||starting)){resetCapture();renderModel();}document.querySelector('.workspace').dataset.step=step;document.querySelectorAll('[data-step]').forEach(b=>{if(b.tagName==='BUTTON')b.setAttribute('aria-pressed',String(b.dataset.step===step));});}
 $('workspace-view').onclick=()=>showView('workspace');$('library-view').onclick=()=>{showView('library');if(!$('library-area').hidden)listDatasets();};
 document.querySelectorAll('button[data-step]').forEach(b=>b.onclick=()=>setStep(b.dataset.step));document.querySelectorAll('[data-next]').forEach(b=>b.onclick=()=>setStep(b.dataset.next));
-$('image').onclick=()=>changeMode('image');$('sound').onclick=()=>changeMode('sound');
+$('image').onclick=()=>{changeMode('image');if(mode==='image')showView('workspace');};$('sound').onclick=()=>{changeMode('sound');if(mode==='sound')showView('workspace');};
 $('add').onclick=()=>{if(classes.length<6){classes.push(makeClass('Class '+(classes.length+1)));invalidate();renderClasses();}};
 $('start').onclick=start;$('stop').onclick=()=>{resetCapture();status('Capture stopped.');renderModel();};
 $('test-start').onclick=()=>{if(stream){resetCapture();renderModel();status('Capture stopped.');}else start();};
