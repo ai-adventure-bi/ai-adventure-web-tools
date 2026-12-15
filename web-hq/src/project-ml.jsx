@@ -14,7 +14,7 @@ export function ModelInput({projectId,modelId,published=false,reviewId,send}){
  const engine=useRef(null),job=useRef(0),alive=useRef(true),sound=useRef(null),busy=useRef(false),sendRef=useRef(send);sendRef.current=send;
  const path='/projects/'+projectId+'/ml-'+(reviewId?'review':published?'published':'draft')+(reviewId?'?review='+encodeURIComponent(reviewId):'');
  const checkPath=path+(reviewId?'&':'?')+'check=1';
- function stop(msg){job.current++;busy.current=false;const a=sound.current;sound.current=null;if(a){clearInterval(a.timer);a.stream?.getTracks().forEach(t=>t.stop());a.audio?.close().catch(()=>{});}sendRef.current(null);if(alive.current){setActive(false);if(msg)setMessage(msg);}}
+ function stop(msg){job.current++;busy.current=false;const a=sound.current;sound.current=null;if(a){clearInterval(a.timer);a.source?.disconnect();a.stream?.getTracks().forEach(t=>t.stop());a.audio?.close().catch(()=>{});}sendRef.current(null);if(alive.current){setActive(false);if(msg)setMessage(msg);}}
  useEffect(()=>{alive.current=true;let gone=false;
   api(path).then(data=>{if(gone)return;if(data.id!==modelId)throw Error('Save your draft to activate this attachment.');setMeta(data);setMessage('Ready — choose an input to test your model.');}).catch(e=>{if(!gone)setMessage(e.message);});
   const hide=()=>{if(document.hidden)stop('Input stopped. Start again when ready.');};document.addEventListener('visibilitychange',hide);
@@ -57,8 +57,8 @@ export function ModelInput({projectId,modelId,published=false,reviewId,send}){
    stream=await navigator.mediaDevices.getUserMedia({video:false,audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
    await api(checkPath+'&microphone=1');
    if(!alive.current||generation!==job.current||document.hidden)throw Error('Input cancelled.');
-   const analyser=audio.createAnalyser();analyser.fftSize=2048;analyser.smoothingTimeConstant=0;audio.createMediaStreamSource(stream).connect(analyser);
-   const history=[];let predicting=false,last=0;const a={audio,stream,timer:null};sound.current=a;audio=null;stream=null;
+   const analyser=audio.createAnalyser();analyser.fftSize=2048;analyser.smoothingTimeConstant=0;const source=audio.createMediaStreamSource(stream);source.connect(analyser);
+   const history=[];let predicting=false,last=0;const a={audio,stream,source,timer:null};sound.current=a;audio=null;stream=null;
    a.stream.getTracks().forEach(t=>t.addEventListener('ended',()=>{if(sound.current===a)stop('Microphone disconnected.');}));
    a.timer=setInterval(()=>{if(sound.current!==a||job.current!==generation)return;
     const raw=new Float32Array(analyser.frequencyBinCount);analyser.getFloatFrequencyData(raw);

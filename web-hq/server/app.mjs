@@ -223,7 +223,14 @@ export async function api(req,env){
   const reviewResponse=await publication.route(path,req);if(reviewResponse)return reviewResponse;
   const thumbnailRoute=path.match(/^\/api\/thumbnails\/([^/]+)\/([^/]+)$/);
   if(thumbnailRoute&&req.method==='GET'){const row=await first(db,'SELECT p.class_id,v.thumbnail FROM projects p JOIN versions v ON v.id=p.published_id WHERE p.id=? AND p.published_id=? AND p.trashed=0',thumbnailRoute[1],thumbnailRoute[2]);if(!row||!row.thumbnail)fail(404,'Thumbnail not available.');await publishedAccess(row.class_id,thumbnailRoute[1]);return new Response(Buffer.from(row.thumbnail.split(',')[1],'base64'),{headers:{'content-type':'image/jpeg','cache-control':'no-store','x-content-type-options':'nosniff'}});}
-  if(path==='/api/my-projects'&&req.method==='GET')return json({projects:await all(db,'SELECT p.id,p.owner,p.class_id,p.slug,p.title,p.description,p.published_id,p.updated,p.colour,p.trashed,p.pending_review_id,c.slug AS classSlug,c.name AS className,u.name AS author FROM projects p JOIN classes c ON c.id=p.class_id JOIN users u ON u.id=p.owner WHERE p.owner=? ORDER BY p.updated DESC,p.id',user.id)});
+  if(path==='/api/my-projects'&&req.method==='GET')return json({projects:await all(db,'SELECT p.id,p.owner,p.class_id,p.slug,p.title,p.description,p.published_id,p.updated,p.colour,p.trashed,p.pending_review_id,CASE WHEN EXISTS(SELECT 1 FROM versions v WHERE v.id=p.published_id AND length(v.thumbnail)>0) THEN 1 ELSE 0 END AS has_thumbnail,c.slug AS "classSlug",c.name AS "className",u.name AS author FROM projects p JOIN classes c ON c.id=p.class_id JOIN users u ON u.id=p.owner WHERE p.owner=? ORDER BY p.updated DESC,p.id',user.id)});
+  const draftVisit=path.match(/^\/api\/drafts\/([^/]+)$/);
+  if(draftVisit&&req.method==='GET'){
+   const site=await first(db,'SELECT id,class_id,source,css,kind,title,revision FROM projects WHERE id=? AND owner=? AND trashed=0',draftVisit[1],user.id);
+   if(!site)fail(404,'Draft website unavailable.');
+   await classAccess(site.class_id);
+   return json({site});
+  }
   const keyCheck=path.match(/^\/api\/users\/([^/]+)\/heyotto-check$/);
   if(keyCheck&&req.method==='POST'){
    staff();const target=await first(db,"SELECT * FROM users WHERE id=? AND role='student' AND disabled=0",keyCheck[1]);if(!target)fail(404,'Student not found.');await classAccess(target.class_id);
@@ -234,7 +241,7 @@ export async function api(req,env){
    return json({connected:true,checkedAt:now()});
   }
   const studentSites=path.match(/^\/api\/users\/([^/]+)\/projects$/);
-  if(studentSites&&req.method==='GET'){staff();const target=await first(db,'SELECT * FROM users WHERE id=?',studentSites[1]);if(!target||target.role!=='student')fail(404,'Student not found.');await classAccess(target.class_id);return json({user:safeUser(target),projects:await all(db,'SELECT p.id,p.owner,p.class_id,p.slug,p.title,p.description,p.published_id,p.updated,p.colour,p.trashed,p.pending_review_id,c.slug AS classSlug,c.name AS className,u.name AS author FROM projects p JOIN classes c ON c.id=p.class_id JOIN users u ON u.id=p.owner WHERE p.owner=? ORDER BY p.updated DESC,p.id',target.id)});}
+  if(studentSites&&req.method==='GET'){staff();const target=await first(db,'SELECT * FROM users WHERE id=?',studentSites[1]);if(!target||target.role!=='student')fail(404,'Student not found.');await classAccess(target.class_id);return json({user:safeUser(target),projects:await all(db,'SELECT p.id,p.owner,p.class_id,p.slug,p.title,p.description,p.published_id,p.updated,p.colour,p.trashed,p.pending_review_id,c.slug AS "classSlug",c.name AS "className",u.name AS author FROM projects p JOIN classes c ON c.id=p.class_id JOIN users u ON u.id=p.owner WHERE p.owner=? ORDER BY p.updated DESC,p.id',target.id)});}
   const trashRoute=path.match(/^\/api\/projects\/([^/]+)\/(trash|inspect|delete)$/);
   if(trashRoute){const p=await projectAccess(trashRoute[1],true,true);
    if(trashRoute[2]==='delete'&&req.method==='POST'){
@@ -277,7 +284,7 @@ export async function api(req,env){
   if(!INTER_SCHOOL_SHARING&&(path==='/api/community'||path.startsWith('/api/community/')))fail(404,'Community unavailable.');
   if(path==='/api/community'&&req.method==='GET'){const exclude=user.role==='student'?user.class_id:(url.searchParams.get('exclude')||user.class_id||'');return json({schools:await all(db,'SELECT c.id,c.name,c.slug,c.description,count(p.published_id) AS count FROM classes c LEFT JOIN projects p ON p.class_id=c.id AND p.trashed=0 AND p.share_external=1 WHERE c.shared=1 AND c.id<>? GROUP BY c.id,c.name,c.slug,c.description ORDER BY c.name',exclude||'')});}
   const community=path.match(/^\/api\/community\/([^/]+)$/);
-  if(community&&req.method==='GET'){let school=await first(db,'SELECT id,name,slug,description FROM classes WHERE slug=? AND shared=1',community[1]);if(!school){const legacy=await all(db,'SELECT c.id,c.name,c.slug,c.description FROM classes c JOIN schools s ON s.id=c.school_id WHERE s.slug=? AND c.shared=1',community[1]);if(legacy.length===1)school=legacy[0];}if(!school)fail(404,'That school is not sharing websites.');return json({school,projects:await all(db,'SELECT p.id,p.owner,p.slug,p.published_id,p.colour,v.title,v.description,CASE WHEN length(v.thumbnail)>0 THEN 1 ELSE 0 END AS has_thumbnail,u.name AS author,c.slug AS classSlug,c.name AS className FROM projects p JOIN versions v ON v.id=p.published_id JOIN users u ON u.id=p.owner JOIN classes c ON c.id=p.class_id WHERE c.id=? AND p.trashed=0 AND p.share_external=1 ORDER BY v.title,p.id',school.id)});}
+  if(community&&req.method==='GET'){let school=await first(db,'SELECT id,name,slug,description FROM classes WHERE slug=? AND shared=1',community[1]);if(!school){const legacy=await all(db,'SELECT c.id,c.name,c.slug,c.description FROM classes c JOIN schools s ON s.id=c.school_id WHERE s.slug=? AND c.shared=1',community[1]);if(legacy.length===1)school=legacy[0];}if(!school)fail(404,'That school is not sharing websites.');return json({school,projects:await all(db,'SELECT p.id,p.owner,p.slug,p.published_id,p.colour,v.title,v.description,CASE WHEN length(v.thumbnail)>0 THEN 1 ELSE 0 END AS has_thumbnail,u.name AS author,c.slug AS "classSlug",c.name AS "className" FROM projects p JOIN versions v ON v.id=p.published_id JOIN users u ON u.id=p.owner JOIN classes c ON c.id=p.class_id WHERE c.id=? AND p.trashed=0 AND p.share_external=1 ORDER BY v.title,p.id',school.id)});}
   if(path==='/api/classes'&&req.method==='POST'){
    staff();const b=await body(req),name=text(b.name,'Class name'),slug=cleanSlug(b.slug||name);if(!slug)fail(400,'Choose a class address.');await checkAssignment(b);if(user.role==='teacher'&&(b.teacherIds.length!==1||b.teacherIds[0]!==user.id||b.schoolId))fail(403,'An admin assigns classroom teachers.');
    const cid=id();await db.batch([query(db,'INSERT INTO classes(id,name,slug,teacher,shared,description,created) VALUES(?,?,?,?,?,?,?)',cid,name,slug,b.teacherIds[0],INTER_SCHOOL_SHARING&&b.shared===true?1:0,String(b.description||'').slice(0,300),now()),...teacherStatements(cid,b.teacherIds)]);return json({id:cid});
@@ -435,7 +442,7 @@ export async function api(req,env){
   m=path.match(/^\/api\/published\/([^/]+)\/([^/]+)$/);
   if(m&&req.method==='GET'){
    const c=await first(db,'SELECT * FROM classes WHERE slug=?',m[1]);if(!c)fail(404,'Class not found.');
-   const site=await first(db,'SELECT v.*,p.id AS projectId,p.owner,p.slug,u.name AS author FROM projects p JOIN versions v ON v.id=p.published_id JOIN users u ON u.id=p.owner WHERE p.class_id=? AND p.trashed=0 AND (p.slug=? OR EXISTS(SELECT 1 FROM addresses a WHERE a.class_id=p.class_id AND a.project_id=p.id AND a.slug=?))',c.id,m[2],m[2]);if(!site)fail(404,'This site has not been published, or your teacher has taken it offline.');
+   const site=await first(db,'SELECT v.*,p.id AS "projectId",p.owner,p.slug,u.name AS author FROM projects p JOIN versions v ON v.id=p.published_id JOIN users u ON u.id=p.owner WHERE p.class_id=? AND p.trashed=0 AND (p.slug=? OR EXISTS(SELECT 1 FROM addresses a WHERE a.class_id=p.class_id AND a.project_id=p.id AND a.slug=?))',c.id,m[2],m[2]);if(!site)fail(404,'This site has not been published, or your teacher has taken it offline.');
    await publishedAccess(c.id,site.projectId);return json({site,class:c,school:INTER_SCHOOL_SHARING&&c.shared?{slug:c.slug,name:c.name}:null});
   }
   fail(404,'That studio action was not found.');

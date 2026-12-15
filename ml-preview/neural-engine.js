@@ -1,10 +1,12 @@
 import {trainingIssue} from './training-rules.js';
 import {ENGINE,HIDDEN,encodeEmbedding,decodeEmbedding,encodeWeight,decodeWeight,normalizeEmbedding,weightShapes,splitExamples} from './neural-format.js';
 let runtime, imageBase, soundBase;
+const isTensorFlow=value=>typeof value?.setBackend==='function'&&typeof value?.loadLayersModel==='function';
 async function tfReady(){
  if(!runtime)runtime=(async()=>{
-  if(!globalThis.tf){await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/machine-learning/vendor/tf.min.js';script.onload=resolve;script.onerror=()=>{script.remove();reject(Error('Neural engine could not be loaded. Reload the page.'));};document.head.append(script);});}
-  const tf=globalThis.tf;if(!tf)throw Error('TensorFlow.js unavailable.');
+  const runtimeUrl='/machine-learning/vendor/tf-runtime.mjs';
+  const tf=await import(runtimeUrl).catch(()=>{throw Error('Neural engine could not be loaded. Reload the page.');});
+  if(!isTensorFlow(tf))throw Error('TensorFlow.js did not initialise. Reload the page and try again.');
   try{await tf.setBackend('webgl');await tf.ready();const test=tf.tidy(()=>tf.tensor1d([1,2]).square().sum());try{await test.data();}finally{test.dispose();}}
   catch{await tf.setBackend('cpu');await tf.ready();}
   return tf;

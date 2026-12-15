@@ -33,9 +33,9 @@ async function smokeCheckpoint(name,model,target){
 }
 export async function prepareMlAssets(){
  await mkdir(root,{recursive:true});
- const script=await readFile(new URL('../node_modules/@tensorflow/tfjs/dist/tf.min.js',import.meta.url));
- if(script.length<100000)throw Error('TensorFlow.js runtime download incomplete.');
- await writeFile(new URL('tf.min.js',root),script);
+ const script=await readFile(new URL('../node_modules/@tensorflow/tfjs/dist/tf.fesm.min.js',import.meta.url));
+ if(script.length<100000)throw Error('TensorFlow.js runtime is incomplete.');
+ await writeFile(new URL('tf-runtime.mjs',root),script);
  for(const [name,url] of Object.entries(assets)){
   const target=new URL(name+'/',root);await mkdir(target,{recursive:true});
   const manifest=await download(url);const model=JSON.parse(new TextDecoder().decode(manifest));
