@@ -1,3 +1,4 @@
+import {trainingIssue} from './training-rules.js';
 import {ENGINE,HIDDEN,encodeEmbedding,decodeEmbedding,encodeWeight,decodeWeight,normalizeEmbedding,weightShapes,splitExamples} from './neural-format.js';
 let runtime, imageBase, soundBase;
 async function tfReady(){
@@ -59,7 +60,8 @@ export async function trainNeural(mode,classes,options={},onEpoch=()=>{},cancell
 }
 export async function trainHead(tf,dim,mode,classes,options={},onEpoch=()=>{},cancelled=()=>false){
  const n=classes.length;
- if(n<2||classes.some(c=>c.examples.length<5||c.examples.some(v=>v.length!==dim||!v.every(Number.isFinite))))throw Error('Collect at least five valid samples per class.');
+ const issue=trainingIssue(mode,classes);if(issue)throw Error(issue);
+ if(classes.some(c=>c.examples.some(v=>v.length!==dim||!v.every(Number.isFinite))))throw Error('Collect valid samples per class.');
  if(cancelled())throw Error('Training cancelled.');
  const {train,test}=splitExamples(classes,options.validation??.2);
  const [x,y]=tensors(tf,train,dim,n),[vx,vy]=tensors(tf,test,dim,n);

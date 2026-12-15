@@ -1,3 +1,4 @@
+import {MIN_EXAMPLES,BACKGROUND_NAME,isBackground,trainingIssue} from './training-rules.js';
 import {prepareEngine,embedImage,embedSound,trainNeural,predictNeural,exportNeural,restoreNeural} from './neural-engine.js';
 import {ENGINE,MAX_EXAMPLES,encodeEmbedding as encode,decodeEmbedding as decode} from './neural-format.js';
 const $=id=>document.getElementById(id);
@@ -5,7 +6,7 @@ let mode='image',classes=[],model=null,stream=null,audio=null,analyser=null,time
 const canvas=document.createElement('canvas');canvas.width=canvas.height=224;
 const ctx=canvas.getContext('2d',{willReadFrequently:true});
 const makeClass=name=>({id:crypto.randomUUID(),name,examples:[],previews:[]});
-function reset(){classes=[makeClass('Class 1'),makeClass('Class 2')];releaseModel();dirty=false;renderClasses();renderModel();}
+function reset(){classes=mode==='sound'?[makeClass(BACKGROUND_NAME),makeClass('Class 1'),makeClass('Class 2')]:[makeClass('Class 1'),makeClass('Class 2')];releaseModel();dirty=false;renderClasses();renderModel();}
 async function access(capability=''){
  const response=await fetch('/web-hq/api/studio/ml/access'+(capability?'?capability='+capability:''),{cache:'no-store'});
  if(!response.ok)throw new Error(response.status===401?'Sign in to Web HQ first.':'Machine Learning Studio or this capture type is unavailable for your classroom.');
@@ -14,11 +15,12 @@ async function access(capability=''){
 function status(text){$('status').textContent=text;}
 function renderClasses(){
  $('classes').replaceChildren(...classes.map(c=>{
-  const card=document.createElement('div');card.className='class';
+  const card=document.createElement('div');card.className='class'+(mode==='sound'&&isBackground(c.name)?' background':'');
+  const background=mode==='sound'&&classes.find(x=>isBackground(x.name))===c;
   const input=document.createElement('input');input.value=c.name;input.maxLength=40;input.setAttribute('aria-label','Class name');
-  input.oninput=()=>{c.name=input.value.trim()||'Unnamed';invalidate();};input.disabled=!!collecting||uploading||datasetBusy;
+  input.onchange=()=>{const name=input.value.trim()||'Unnamed';if(mode==='sound'&&isBackground(name)&&classes.some(x=>x!==c&&isBackground(x.name))){input.value=c.name;status('Only one Background noise class is allowed.');return;}c.name=name;invalidate();renderClasses();};input.disabled=background||!!collecting||uploading||datasetBusy;
   const controls=document.createElement('div');controls.className='controls';
-  const count=document.createElement('span');count.textContent=c.examples.length+' examples';
+  const count=document.createElement('span');count.className='sample-count'+(c.examples.length>=MIN_EXAMPLES?' complete':'');count.textContent=c.examples.length+' / '+MIN_EXAMPLES+' samples';
   let capture;
   if(mode==='image'){
    capture=document.createElement('input');capture.type='file';capture.accept='image/*';capture.multiple=true;
@@ -26,11 +28,11 @@ function renderClasses(){
    capture.onchange=()=>uploadExamples(c,[...capture.files]);
   }else{
    capture=document.createElement('button');capture.textContent='Record 1 second';capture.disabled=!ready||!!collecting||uploading||datasetBusy||c.examples.length>=MAX_EXAMPLES;
-   capture.onclick=()=>{collecting={target:c,frames:[],spectra:[]};renderClasses();status('Recording now - make your sound!');};
+   capture.onclick=()=>{collecting={target:c,frames:[],spectra:[]};renderClasses();status(background?'Recording background noise...':'Recording now - make your sound!');};
   }
   const remove=document.createElement('button');remove.textContent='Undo example';remove.disabled=!!collecting||uploading||datasetBusy||!c.examples.length;
   remove.onclick=()=>{c.examples.pop();c.previews.pop();invalidate();renderClasses();};
-  const del=document.createElement('button');del.textContent='Remove class';del.disabled=!!collecting||uploading||datasetBusy||classes.length<=2;
+  const del=document.createElement('button');del.textContent='Remove class';del.disabled=!!collecting||uploading||datasetBusy||classes.length<=2||background;
   del.onclick=()=>{classes=classes.filter(i=>i.id!==c.id);invalidate();renderClasses();};
   const gallery=document.createElement('div');gallery.className='samples';
   c.previews.forEach((src,i)=>{
@@ -39,21 +41,29 @@ function renderClasses(){
    const x=document.createElement('button');x.textContent='×';x.title='Remove sample '+(i+1);x.disabled=uploading||datasetBusy||!!collecting;x.onclick=()=>{c.examples.splice(i,1);c.previews.splice(i,1);invalidate();renderClasses();};
    figure.append(view,x);gallery.append(figure);
   });
+  if(collecting?.target===c){const live=document.createElement('div');live.className='sample recording';const cv=document.createElement('canvas');cv.id='recording-spectrum';cv.width=160;cv.height=80;const badge=document.createElement('small');badge.id='recording-label';badge.textContent='Recording…';live.append(cv,badge);gallery.prepend(live);paintSpectrum(cv,collecting.spectra,soundInfo.frames);}
   const download=document.createElement('button');download.textContent='Download class';download.disabled=!c.examples.length;download.onclick=()=>downloadJson(c.name+'-dataset.json',{type:'studio-ml-class',version:4,engine:ENGINE[mode],dim:c.examples[0].length,mode,name:c.name,examples:c.examples.map(encode),previews:c.previews});
   const importFile=document.createElement('input');importFile.type='file';importFile.accept='.json,application/json';importFile.setAttribute('aria-label','Import class dataset');importFile.disabled=uploading||datasetBusy||!!collecting;importFile.onchange=()=>importClass(c,importFile.files[0]);
-  controls.append(count,capture,remove,del,download);card.append(input,controls,gallery);
-  const label=document.createElement('label');label.textContent='Import saved class';label.append(importFile);card.append(label);return card;
+  const head=document.createElement('div');head.className='class-head';head.append(input,count);
+  card.append(head);if(background){const hint=document.createElement('p');hint.className='class-hint';hint.textContent='Required: record ordinary room sounds without making your target sound.';card.append(hint);}
+  controls.append(capture);card.append(controls,gallery);
+  const options=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Class options';options.append(summary,remove,del,download);
+  const label=document.createElement('label');label.textContent='Import saved class';label.append(importFile);options.append(label);card.append(options);return card;
  }));
  $('add').disabled=!!collecting||uploading||datasetBusy||classes.length>=6;
  $('save-dataset').disabled=datasetBusy||uploading||!!collecting||!classes.some(c=>c.examples.length);
- $('train').disabled=!!collecting||uploading||datasetBusy||classes.some(c=>c.examples.length<5);
- const counts=classes.map(c=>c.examples.length),min=Math.min(...counts),max=Math.max(...counts);$('balance-note').textContent=min<5?'Collect at least five examples per class (20 or more recommended).':max>min*2?'Your classes are imbalanced. Try collecting more examples for the smaller classes.':'Your classes have reasonably balanced example counts.';
+ const issue=trainingIssue(mode,classes);
+ $('train').disabled=!!collecting||uploading||datasetBusy||!!issue;
+ $('train-hint').textContent=issue||'Ready to train!';
+ const counts=classes.map(c=>c.examples.length),min=Math.min(...counts),max=Math.max(...counts);$('balance-note').textContent=issue|| (max>min*2?'Try to collect similar numbers in each class.':'Ready to train — 20+ samples per class is even better.');
 }
 function releaseModel(){const old=model;model=null;old?.dispose();}
 function renderModel(){
  $('export-model').disabled=!model||datasetBusy;$('test-file').disabled=!model||uploading||datasetBusy;$('test-image').hidden=true;
  if(!model)$('test-spectrum').hidden=true;
- if(!training)$('trained').textContent=model?'Validation accuracy: '+Math.round(model.accuracy*100)+'% ('+model.validationCount+' held-out examples). Test on new inputs too.':'Collect examples and train a new neural classifier.';
+ if(!training){$('trained').textContent=model?'Model ready! Tested on '+model.validationCount+' held-back examples.':'Your model will appear here after training.';$('metrics-summary').hidden=!model;if(model){$('training-accuracy').textContent=Math.round((model.history.at(-1)?.accuracy||0)*100)+'%';$('validation-accuracy').textContent=Math.round(model.accuracy*100)+'%';}}
+ $('test-hint').textContent=model?(mode==='sound'?'Play a sound and watch the predictions.':'Upload an image the model has never seen.'):'Train your model first.';
+ $('test-start').disabled=datasetBusy||!model; $('test-start').textContent=stream?'Stop microphone':'Start microphone';
  if(!model){$('predictions').replaceChildren();$('winner').textContent='';if(!training)showMetrics([],null);}
  else if(!training)showMetrics(model.history,model.confusion);
 }
@@ -65,16 +75,16 @@ function showMetrics(history,confusion){
  for(const [key,color,scale] of [['accuracy','#24713b',1],['valAccuracy','#176b91',1],['loss','#ba6434',maxLoss],['valLoss','#b62f6b',maxLoss]]){g.strokeStyle=color;g.lineWidth=2;g.beginPath();history.forEach((p,i)=>{const x=24+(w-32)*i/Math.max(1,history.length-1),y=h-20-(h-28)*Math.max(0,Math.min(1,(p[key]||0)/scale));i?g.lineTo(x,y):g.moveTo(x,y);});g.stroke();}
  }
  const table=$('confusion');table.replaceChildren();if(confusion){const caption=document.createElement('caption');caption.textContent='Validation: actual rows, predicted columns';table.append(caption);const header=document.createElement('tr');header.append(document.createElement('th'));classes.forEach(c=>{const th=document.createElement('th');th.textContent=c.name;header.append(th);});table.append(header);confusion.forEach((row,i)=>{const tr=document.createElement('tr'),th=document.createElement('th');th.textContent=classes[i].name;tr.append(th);row.forEach((v,j)=>{const td=document.createElement('td');td.textContent=v;if(i===j)td.className='correct';tr.append(td);});table.append(tr);});}
- $('chart-legend').hidden=!history.length;table.hidden=!confusion;
+ $('chart-legend').hidden=!history.length;table.hidden=!confusion;$('diagnostics').hidden=!history.length;
 }
-function resetCapture(){epoch++;if(training)cancelTraining=true;starting=false;ready=false;collecting=null;clearInterval(timer);timer=null;stream?.getTracks().forEach(t=>t.stop());stream=null;audio?.close().catch(()=>{});audio=null;analyser=null;history=[];liveSpectrum=[];uploading=false;$('test-image').hidden=true;$('meter').hidden=true;$('sound-label').hidden=true;$('test-spectrum').hidden=true;$('stop').disabled=true;$('start').disabled=false;$('predictions').replaceChildren();$('winner').textContent='';renderClasses();}
+function resetCapture(){epoch++;if(training)cancelTraining=true;starting=false;ready=false;collecting=null;clearInterval(timer);timer=null;stream?.getTracks().forEach(t=>t.stop());stream=null;audio?.close().catch(()=>{});audio=null;analyser=null;history=[];liveSpectrum=[];uploading=false;$('test-image').hidden=true;$('meter').hidden=true;$('sound-label').hidden=true;$('test-spectrum').hidden=true;$('stop').disabled=true;$('start').disabled=false;$('predictions').replaceChildren();$('winner').textContent='';renderClasses();$('test-start').textContent='Start microphone';}
 function clearAccount(){resetCapture();classes=[];releaseModel();account=null;['saved-datasets','teacher-datasets','shared-datasets','pending-datasets'].forEach(id=>$(id).replaceChildren());$('studio').hidden=true;$('account').textContent='';}
 function setMode(next){
  resetCapture();mode=next;
  $('image').setAttribute('aria-pressed',String(mode==='image'));
  $('sound').setAttribute('aria-pressed',String(mode==='sound'));
- $('audio-controls').hidden=mode!=='sound';$('image-test').hidden=mode!=='image';
- $('capture-note').textContent=mode==='image'?'Upload different angles and backgrounds for each class.':'Click Record 1 second, then make your sound. Include a quiet/background class.';
+ $('audio-controls').hidden=mode!=='sound';$('image-test').hidden=mode!=='image';$('sound-test').hidden=mode!=='sound';
+ $('capture-note').textContent=mode==='image'?'Upload different angles and backgrounds for each class.':'Start the microphone, then record each sound. Background noise is required.';
 }
 function changeMode(next){if(mode===next||datasetBusy||uploading)return;if(dirty&&classes.some(c=>c.examples.length)&&!confirm('Switching model type clears unsaved examples. Continue?'))return;setMode(next);reset();$('dataset-title').value='';}
 function thumbnail(source){
@@ -95,6 +105,7 @@ async function importClass(c,file){
  const examples=data.version===4?data.examples.map(e=>decode(e,dim)):await convertLegacy(data.previews,mode);
  if(epoch!==generation||!classes.includes(c))return;
  if(c.examples.length&&!confirm('Replace this class with imported examples?'))return;
+ if(mode==='sound'&&isBackground(c.name)!==isBackground(data.name))throw Error('Import background noise only into the Background noise class, and other samples into ordinary classes.');
  c.name=data.name.trim().slice(0,40)||'Imported class';c.examples=examples;c.previews=data.previews;invalidate();renderClasses();status('Class imported.');
  }catch(error){status(error.message);}finally{if(epoch===generation){uploading=false;renderClasses();renderModel();}}
 }
@@ -129,7 +140,8 @@ async function uploadExamples(c,files){
 }
 function paintSpectrum(c,frames,width){const g=c.getContext('2d');g.fillStyle='#101321';g.fillRect(0,0,c.width,c.height);const w=c.width/width,h=c.height/64;frames.forEach((column,x)=>column.forEach((v,y)=>{g.fillStyle='hsl('+Math.round(250-205*v)+' 90% '+Math.round(8+72*v)+'%)';g.fillRect(Math.floor(x*w),Math.floor(c.height-(y+1)*h),Math.ceil(w),Math.ceil(h));}));}
 async function finishRecording(sample,generation){
- uploading=true;renderClasses();
+ uploading=true;
+ if($('recording-label'))$('recording-label').textContent='Saving sample…';
  try{const vector=await embedSound(sample.frames);if(generation!==epoch||!account)return;
   const c=document.createElement('canvas');c.width=160;c.height=80;paintSpectrum(c,sample.spectra,sample.spectra.length);const preview=thumbnail(c);
   sample.target.examples.push(vector);sample.target.previews.push(preview);invalidate();status('Recorded example for '+sample.target.name+'.');
@@ -144,7 +156,7 @@ function tick(){
  const bands=Array.from({length:64},(_,i)=>{const lo=Math.floor(i*frame.length/64),hi=Math.max(lo+1,Math.floor((i+1)*frame.length/64));return Math.max(0,Math.min(1,(Math.max(...frame.slice(lo,hi))+100)/80));});
  liveSpectrum.push(bands);if(liveSpectrum.length>80)liveSpectrum.shift();paintSpectrum($('meter'),liveSpectrum,80);
  if(model){$('test-spectrum').hidden=false;paintSpectrum($('test-spectrum'),liveSpectrum,80);}
- if(collecting){collecting.frames.push(frame);collecting.spectra.push(bands);if(collecting.frames.length>=soundInfo.frames){const sample=collecting;collecting=null;void finishRecording(sample,epoch);}}
+ if(collecting){collecting.frames.push(frame);collecting.spectra.push(bands);const cv=$('recording-spectrum');if(cv){paintSpectrum(cv,collecting.spectra,soundInfo.frames);$('recording-label').textContent='Recording '+Math.round(collecting.frames.length/soundInfo.frames*100)+'%';}if(collecting.frames.length>=soundInfo.frames){const sample=collecting;collecting=null;void finishRecording(sample,epoch);}}
  if(!model||datasetBusy||uploading||collecting||predicting||history.length!==soundInfo.frames||performance.now()-lastPrediction<180)return;
  const generation=epoch,trained=model,frames=history.slice();predicting=true;lastPrediction=performance.now();
  void (async()=>{try{const vector=await embedSound(frames);if(generation===epoch&&trained===model)await showPrediction(vector,trained,generation);}catch(error){if(generation===epoch)status(error.message);}finally{predicting=false;}})();
@@ -175,7 +187,7 @@ async function start(){
   analyser=audio.createAnalyser();analyser.fftSize=2048;analyser.smoothingTimeConstant=0;audio.createMediaStreamSource(stream).connect(analyser);$('meter').hidden=false;$('sound-label').hidden=false;
   if(generation!==epoch)return;
   stream.getTracks().forEach(t=>t.addEventListener('ended',()=>{if(generation===epoch)resetCapture();}));
-  ready=true;$('stop').disabled=false;renderClasses();status('Capture ready.');timer=setInterval(tick,1024/44100*1000);
+  ready=true;$('stop').disabled=false;renderClasses();status('Capture ready.');renderModel();timer=setInterval(tick,1024/44100*1000);
  }catch(error){if(generation===epoch){resetCapture();status(error.message||'Capture could not start.');}}
  finally{acquired?.getTracks().forEach(t=>t.stop());context?.close().catch(()=>{});if(generation===epoch){starting=false;$('start').disabled=!!stream;}}
 }
@@ -203,7 +215,7 @@ async function listDatasets(){
    const row=document.createElement('div');row.className='saved-row';
    const name=document.createElement('strong');name.textContent=d.title+' | '+d.mode+' | '+(d.mine?'You':d.owner_name)+' | '+d.visibility;
    const button=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=fn;row.append(b);};
-   row.append(name);button('Open group',()=>openDataset(d.id));
+   name.textContent=d.title;const meta=document.createElement('small');meta.textContent=(d.mode==='sound'?'Sound model':'Image model')+' · '+(d.mine?'You':d.owner_name)+' · '+d.visibility;row.append(name,meta);button('Open group',()=>openDataset(d.id));
    if(d.mine){button('Delete',()=>deleteDataset(d.id));if(account.role==='student')button(d.visibility==='private'?'Request sharing':'Withdraw sharing',()=>shareDataset(d.id,d.visibility==='private'?'share':'withdraw'));}
    if(account.role!=='student'&&d.visibility==='pending'){button('Approve',()=>shareDataset(d.id,'approve'));button('Decline',()=>shareDataset(d.id,'reject'));}
    if(account.role!=='student'&&d.visibility==='shared')button('Remove from classroom',()=>shareDataset(d.id,'unshare'));
@@ -235,9 +247,10 @@ function openDataset(id){
   const base=await prepareEngine(d.mode);
   if(d.version===4&&(d.engine!==ENGINE[d.mode]||d.dim!==base.dim))throw Error('Incompatible neural model.');
   const restored=[];for(const c of d.classes)restored.push({id:c.id,name:c.name,examples:d.version===4?c.examples.map(e=>decode(e,base.dim)):await convertLegacy(c.previews,d.mode),previews:c.previews});
-  const loaded=d.version===4&&d.trained?await restoreNeural(d.mode,restored,d.neural):null;
+  const issue=trainingIssue(d.mode,restored);const loaded=d.version===4&&d.trained&&!issue?await restoreNeural(d.mode,restored,d.neural):null;
+  if(d.mode==='sound'&&!restored.some(c=>isBackground(c.name))&&restored.length<6)restored.unshift(makeClass(BACKGROUND_NAME));
   if(account!==owner||epoch!==generation){loaded?.dispose();return;}
-  setMode(d.mode);releaseModel();classes=restored;model=loaded;dirty=d.version===3;$('dataset-title').value=d.title;renderClasses();renderModel();datasetStatus(loaded?'Saved neural weights restored.':d.version===3?'Legacy images converted. Train and save a new copy.':'Dataset opened. Train the model.');
+  setMode(d.mode);releaseModel();classes=restored;model=loaded;dirty=d.version===3||!!(d.trained&&issue);$('dataset-title').value=d.title;renderClasses();renderModel();datasetStatus(loaded?'Saved neural weights restored.':d.version===3?'Legacy images converted. Train and save a new copy.':issue?'Dataset opened. '+issue+' Train a new copy when ready.':'Dataset opened. Train the model.');showView('workspace');setStep('collect');
 
  });
 }
@@ -252,12 +265,18 @@ $('test-file').onchange=async event=>{
  catch(error){status(error.message);}
  finally{if(generation===epoch){uploading=false;renderClasses();$('test-file').disabled=!model;}}
 };
+function showView(view){const library=view==='library';$('work-area').hidden=library;$('library-area').hidden=!library;$('workspace-view').setAttribute('aria-pressed',String(!library));$('library-view').setAttribute('aria-pressed',String(library));}
+function setStep(step){document.querySelector('.workspace').dataset.step=step;document.querySelectorAll('[data-step]').forEach(b=>{if(b.tagName==='BUTTON')b.setAttribute('aria-pressed',String(b.dataset.step===step));});}
+$('workspace-view').onclick=()=>showView('workspace');$('library-view').onclick=()=>{showView('library');listDatasets();};
+document.querySelectorAll('button[data-step]').forEach(b=>b.onclick=()=>setStep(b.dataset.step));document.querySelectorAll('[data-next]').forEach(b=>b.onclick=()=>setStep(b.dataset.next));
 $('image').onclick=()=>changeMode('image');$('sound').onclick=()=>changeMode('sound');
 $('add').onclick=()=>{if(classes.length<6){classes.push(makeClass('Class '+(classes.length+1)));invalidate();renderClasses();}};
-$('start').onclick=start;$('stop').onclick=()=>{resetCapture();status('Capture stopped.');};
+$('start').onclick=start;$('stop').onclick=()=>{resetCapture();status('Capture stopped.');renderModel();};
+$('test-start').onclick=()=>{if(stream){resetCapture();renderModel();status('Capture stopped.');}else start();};
 $('train').onclick=async()=>{
  if(datasetBusy||uploading||collecting||training)return;
- const generation=epoch,owner=account;training=true;datasetBusy=true;cancelTraining=false;renderClasses();renderModel();$('cancel-train').hidden=false;
+ const issue=trainingIssue(mode,classes);if(issue){status(issue);return;}
+ const generation=epoch,owner=account;training=true;datasetBusy=true;$('metrics-summary').hidden=true;cancelTraining=false;renderClasses();renderModel();$('cancel-train').hidden=false;
  const options={epochs:Math.max(1,Math.min(100,Number($('epochs').value)||50)),batchSize:Math.max(1,Math.min(64,Number($('batch-size').value)||16)),learningRate:Math.max(.0001,Math.min(.01,Number($('learning-rate').value)||.001)),validation:.2};
  $('training-progress').hidden=false;$('training-progress').max=options.epochs;$('training-progress').value=0;
  const history=[];status('Preparing neural classifier and validation samples...');

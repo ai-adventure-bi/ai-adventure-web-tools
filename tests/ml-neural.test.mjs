@@ -8,7 +8,7 @@ import {randomUUID} from 'node:crypto';
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
 test('actual TensorFlow.js training, held-out examples, and weight roundtrip',async()=>{
  await tf.setBackend('cpu');
- const dim=8,classes=[0,1].map(label=>({id:randomUUID(),name:'Class '+label,examples:Array.from({length:20},(_,i)=>normalizeEmbedding(Array.from({length:dim},(_,j)=>j===label?1:(i%5-2)*.01)))}));
+ const dim=8,classes=[0,1].map(label=>({id:randomUUID(),name:label?'Class 1':'Background noise',examples:Array.from({length:20},(_,i)=>normalizeEmbedding(Array.from({length:dim},(_,j)=>j===label?1:(i%5-2)*.01)))}));
  const split=splitExamples(classes,.2);assert.equal(split.test.length,8);assert.equal(split.train.length,32);
  const epochs=[];
  const trained=await trainHead(tf,dim,'sound',classes,{epochs:20,learningRate:.01,batchSize:8},p=>epochs.push(p));
@@ -25,7 +25,14 @@ test('actual TensorFlow.js training, held-out examples, and weight roundtrip',as
  trained.dispose();restored.dispose();
 });
 test('cancels real training and rejects incompatible features',async()=>{
- const classes=[0,1].map(i=>({id:String(i),name:String(i),examples:Array(10).fill(i?[0,1]:[1,0])}));
+ const classes=[0,1].map(i=>({id:String(i),name:i?'Target':'Background noise',examples:Array(10).fill(i?[0,1]:[1,0])}));
  await assert.rejects(trainHead(tf,2,'sound',classes,{epochs:5},()=>{},()=>true),/cancelled/);
  await assert.rejects(trainHead(tf,3,'sound',classes),/valid samples/);
+});
+
+test('eight samples and a unique background class are required', async()=>{
+ const make=(name,n)=>({id:name,name,examples:Array(n).fill([1,0])});
+ await assert.rejects(trainHead(tf,2,'image',[make('A',7),make('B',8)]),/at least 8/);
+ await assert.rejects(trainHead(tf,2,'sound',[make('Clap',8),make('Whistle',8)]),/Background noise/);
+ await assert.rejects(trainHead(tf,2,'sound',[make('Background noise',8),make(' background noise ',8)]),/exactly one/);
 });
