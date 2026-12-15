@@ -84,5 +84,5 @@ test('Workshop account copies are private, validated and scoped by classroom', a
   assert.equal((await call(path,'b',input)).status,201);
   assert.equal((await call('/studio/policy/oak','staff',{revision:1,session:null,rules:{lab3d:{enabled:true,hidden:false,blocked:['save']}}})).status,200);
   assert.equal((await call(path,'a',input)).status,403);
-  assert.equal((await call(path+'/'+input.id,'a')).status,200);
+  assert.equal((await call(path+'/'+input.id,'a')).status,403);
 });

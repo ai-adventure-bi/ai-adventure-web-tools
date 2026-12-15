@@ -45,20 +45,16 @@ test('classroom policy isolates classes and records the actor behind each revisi
   assert.equal((await call('ben','/my-projects')).status,200);
   assert.equal((await call('cara','/my-projects')).status,200);
 
-  const closed = {revision:1,rules:{},session:{open:false,expiresAt:null}};
-  assert.equal((await call('second',classPath,closed)).status,200);
+  const enabled={revision:1,rules:{webhq:{enabled:true,hidden:false,blocked:[]}},session:null};
+  assert.equal((await call('second',classPath,enabled)).status,200);
   assert.equal((await call('alice','/my-projects')).status,200);
-  assert.equal((await call('alice','/projects/handle/assist',{})).status,403);
-  assert.equal((await call('alice','/projects/handle/publish',{})).status,403);
-  assert.notEqual((await call('ben','/projects/handle/assist',{})).status,403);
-  assert.equal(DB.raw.prepare('SELECT actor_id FROM studio_policy_history WHERE scope=? AND revision=?').get('class:a',2).actor_id,'second');
-  const expiresAt = Date.now() + 60000;
-  assert.equal((await call('second',classPath,{revision:2,rules:{},session:{open:true,expiresAt}})).status,200);
   assert.notEqual((await call('alice','/projects/handle/assist',{})).status,403);
-  const realNow = Date.now;
-  Date.now = () => expiresAt + 1;
-  try { assert.equal((await call('alice','/projects/handle/assist',{})).status,403); }
-  finally { Date.now = realNow; }
+  assert.equal(DB.raw.prepare('SELECT actor_id FROM studio_policy_history WHERE scope=? AND revision=?').get('class:a',2).actor_id,'second');
+  const legacy={revision:2,rules:{webhq:{enabled:true,hidden:false,blocked:['ai']}},session:null};
+  assert.equal((await call('second',classPath,legacy)).status,200);
+  assert.equal((await call('alice','/my-projects')).status,403);
+  assert.equal((await call('alice','/projects/handle/assist',{})).status,403);
+  assert.equal((await call('ben','/my-projects')).status,200);
   assert.equal((await call('admin','/studio/policy',disabled)).status,200);
   assert.equal((await call('cara','/my-projects')).status,403);
 

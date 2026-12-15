@@ -79,12 +79,12 @@ test('TopBot account saves are private, reopenable, idempotent and scoped by cla
     revision:1,session:null,rules:{topbot:{enabled:true,hidden:false,blocked:['save']}}
   })).status,200);
   assert.equal((await call(path,'a',input)).status,403);
-  assert.equal((await call(path+'/'+input.id,'a')).status,200);
+  assert.equal((await call(path+'/'+input.id,'a')).status,403);
   assert.equal((await call('/studio/policy/oak','staff',{
     revision:2,session:null,rules:{topbot:{enabled:true,hidden:false,blocked:['print']}}
   })).status,200);
   assert.equal((await call(print,'a',{id:input.id})).status,403);
-  assert.equal((await call(path,'a',{...input,id:randomUUID()})).status,201);
+  assert.equal((await call(path,'a',{...input,id:randomUUID()})).status,403);
 });
 
 test('account mode closes code-based submission and retrieval before consulting the legacy database', async t => {

@@ -55,6 +55,6 @@ test('image review uses classroom and ownership scope and binds decisions to imm
     revision:0,session:null,rules:{lab3d:{enabled:true,hidden:false,blocked:['image']}}
   })).status,200);
   assert.equal((await call(base,'a',{...input,id:randomUUID()})).status,403);
-  assert.equal((await call(base,'a')).status,200);
+  assert.equal((await call(base,'a')).status,403);
   assert.equal((await call(base,'b',{...input,id:randomUUID()})).status,201);
 });

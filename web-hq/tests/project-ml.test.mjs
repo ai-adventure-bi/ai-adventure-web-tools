@@ -29,5 +29,5 @@ test('model endpoint returns learned weights only, verifies scope and permission
  rowClass='other class';await assert.rejects(get(),{status:404});rowClass='class-a';
  policy={revision:1,settings:JSON.stringify({rules:{ml:{enabled:true,blocked:['microphone']}}})};
  await assert.rejects(get(undefined,'?check=1&microphone=1'),{status:403});
- assert.equal((await get()).id,id);
+ await assert.rejects(get(),{status:403});
 });

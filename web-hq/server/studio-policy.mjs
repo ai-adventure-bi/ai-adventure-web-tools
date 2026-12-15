@@ -6,7 +6,14 @@ const scopeFor = classId => classId === null ? 'global' : 'class:' + classId;
 
 export async function readPolicy(db, classId) {
   const row = await statement(db, 'SELECT revision, settings FROM studio_policy_history WHERE scope=? ORDER BY revision DESC LIMIT 1', scopeFor(classId)).first();
-  return row ? {revision: row.revision, ...JSON.parse(row.settings)} : empty;
+  if(!row)return empty;
+  const saved=JSON.parse(row.settings),rules={};
+  const closed=saved.session&&(!saved.session.open||(saved.session.expiresAt!==null&&saved.session.expiresAt<=Date.now()));
+  for(const [tool,{capabilities}] of Object.entries(studioTools)){
+    const rule=saved.rules?.[tool];const blocked=rule?.enabled===false||rule?.hidden===true||!!rule?.blocked?.length||(closed&&capabilities.some(c=>sessionCapabilities.has(c)));
+    rules[tool]={enabled:!blocked,hidden:false,blocked:[]};
+  }
+  return {revision:row.revision,rules,session:null};
 }
 
 export async function writePolicy(db, classId, actor, input, fail) {
@@ -24,7 +31,7 @@ export async function writePolicy(db, classId, actor, input, fail) {
       (session.expiresAt !== null && (!session.open || !Number.isSafeInteger(session.expiresAt) || session.expiresAt <= Date.now())))) {
     fail(400, 'Set an open session with a future expiry, or close the session.');
   }
-  const settings = {rules: input.rules, session: session && {open: session.open, expiresAt: session.expiresAt}};
+  const settings = {rules:Object.fromEntries(Object.entries(studioTools).map(([tool,{capabilities}])=>{const rule=input.rules[tool];return [tool,{enabled:rule?.enabled!==false&&!rule?.hidden&&!rule?.blocked?.length&&!(session&&!session.open&&capabilities.some(c=>sessionCapabilities.has(c))),hidden:false,blocked:[]}];})),session:null};
   const scope = scopeFor(classId);
   const result = await statement(db, `INSERT INTO studio_policy_history(scope, class_id, revision, actor_id, created, settings)
     SELECT ?, ?, ?, ?, ?, ? WHERE COALESCE((SELECT MAX(revision) FROM studio_policy_history WHERE scope=?),0)=?
@@ -42,7 +49,7 @@ export async function requireStudentCapability(db, user, tool, capability, fail)
   const [global, classroom] = await Promise.all([readPolicy(db, null), readPolicy(db, user.class_id)]);
   for (const policy of [global, classroom]) {
     const rule = policy.rules[tool];
-    if (rule?.enabled === false || rule?.blocked.includes(capability)) fail(403, 'This action is disabled for your classroom.');
+    if (rule?.enabled === false) fail(403, 'This action is disabled for your classroom.');
   }
   const session = classroom.session;
   if (session && sessionCapabilities.has(capability) &&

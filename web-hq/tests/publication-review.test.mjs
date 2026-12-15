@@ -21,7 +21,7 @@ test('student publication is queued, scoped to assigned staff and publishes only
   await f.save("export default function App(){return <h1>Submitted one</h1>}");
   const sent=await f.submit();assert.equal(sent.status,202);assert.equal(sent.data.pending,true);const rid=sent.data.reviewId;
   assert.equal((await call('/classes/oak/projects','b')).data.projects.length,0);
-  assert.equal((await call('/community/oak','visitor')).data.projects.length,0);
+  assert.equal((await call('/community/oak','visitor')).status,404);
   assert.equal((await call('/published/oak/student-page','b')).status,404);
   assert.equal((await call('/reviews','a')).status,403);
   assert.equal((await call('/reviews/'+rid,'a')).status,403);
@@ -36,7 +36,7 @@ test('student publication is queued, scoped to assigned staff and publishes only
   const published=(await call('/published/oak/student-page','b')).data.site;
   assert.match(published.source,/Submitted one/);assert.ok(!published.source.includes('Later private'));
   assert.equal(published.id,detail.version.id);
-  assert.equal((await call('/community/oak','visitor')).data.projects.length,1);
+  assert.equal((await call('/community/oak','visitor')).status,404);
   assert.equal((await f.decide(rid)).status,409);
   const next=await f.submit();assert.equal(next.status,202);
   assert.equal((await call('/published/oak/student-page','b')).data.site.id,published.id);
