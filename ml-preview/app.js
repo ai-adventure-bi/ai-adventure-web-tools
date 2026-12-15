@@ -34,8 +34,8 @@ function renderClasses(){
   }
   const remove=document.createElement('button');remove.textContent='Undo example';remove.disabled=!!collecting||uploading||datasetBusy||!c.examples.length;
   remove.onclick=()=>{c.examples.pop();c.previews.pop();invalidate();renderClasses();};
-  const del=document.createElement('button');del.textContent='Remove class';del.disabled=!!collecting||uploading||datasetBusy||classes.length<=2||background;
-  del.onclick=()=>{classes=classes.filter(i=>i.id!==c.id);invalidate();renderClasses();};
+  const del=document.createElement('button');del.className='class-remove';del.textContent='Remove class';del.setAttribute('aria-label','Remove '+c.name+' class');del.hidden=background||classes.length<=2;del.disabled=!!collecting||uploading||datasetBusy||training;
+  del.onclick=()=>{if(del.disabled||del.hidden)return;if(c.examples.length&&!confirm('Remove '+c.name+' and its '+c.examples.length+' examples from this project?'))return;if(activeClass===c.id){activeClass=null;if(stream||starting)resetCapture();}classes=classes.filter(i=>i.id!==c.id);invalidate();renderClasses();status('Removed '+c.name+'.');};
   const gallery=document.createElement('div');gallery.className='samples';
   c.previews.forEach((src,i)=>{
    const figure=document.createElement('div');figure.className='sample';
@@ -48,7 +48,7 @@ function renderClasses(){
   const importFile=document.createElement('input');importFile.type='file';importFile.accept='.json,application/json';importFile.setAttribute('aria-label','Import class dataset');importFile.disabled=uploading||datasetBusy||!!collecting;importFile.onchange=()=>importClass(c,importFile.files[0]);
   const head=document.createElement('div');head.className='class-head';head.append(input,count);card.append(head);
   const toggle=document.createElement('button');toggle.className='class-toggle';toggle.textContent=expanded?'Done':mode==='image'?'Add images':'Add sounds';toggle.setAttribute('aria-expanded',String(expanded));toggle.disabled=!!collecting||uploading||datasetBusy;
-  toggle.onclick=()=>{activeClass=expanded?null:c.id;if(expanded&&mode==='sound'&&(stream||starting)){resetCapture();renderModel();}else renderClasses();};card.append(toggle);
+  toggle.onclick=()=>{activeClass=expanded?null:c.id;if(expanded&&mode==='sound'&&(stream||starting)){resetCapture();renderModel();}else renderClasses();};const actions=document.createElement('div');actions.className='class-actions';actions.append(toggle,del);card.append(actions);
   const body=document.createElement('div');body.className='class-body';body.hidden=!expanded;
   if(background){const hint=document.createElement('p');hint.className='class-hint';hint.textContent='Record ordinary room sounds in one go. Each second becomes a training example.';body.append(hint);}
   if(mode==='sound'&&expanded){audioControls.hidden=false;body.append(audioControls);}
@@ -57,7 +57,7 @@ function renderClasses(){
    label.ondragover=e=>{e.preventDefault();if(!capture.disabled)label.classList.add('dragging');};label.ondragleave=()=>label.classList.remove('dragging');label.ondrop=e=>{e.preventDefault();label.classList.remove('dragging');if(!capture.disabled)uploadExamples(c,[...e.dataTransfer.files]);};
   }else controls.append(capture);
   body.append(controls,gallery);if(mode==='sound'&&c.previews.length){const axis=document.createElement('p');axis.className='spectrum-axis';axis.textContent='Each picture: frequency (bottom to top) · time (left to right)';body.append(axis);}
-  const options=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Class options';options.append(summary,remove,del,download);
+  const options=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Class options';options.append(summary,remove,download);
   const label=document.createElement('label');label.textContent='Import saved class';label.append(importFile);options.append(label);body.append(options);card.append(body);return card;
  }));
  if(!activeClass||mode!=='sound')audioControls.hidden=true;
@@ -299,7 +299,7 @@ function setStep(step){if(!training&&(collecting||uploading))return;if(!training
 $('workspace-view').onclick=()=>showView('workspace');$('library-view').onclick=()=>{showView('library');if(!$('library-area').hidden)listDatasets();};
 document.querySelectorAll('button[data-step]').forEach(b=>b.onclick=()=>setStep(b.dataset.step));document.querySelectorAll('[data-next]').forEach(b=>b.onclick=()=>setStep(b.dataset.next));
 $('image').onclick=()=>{changeMode('image');if(mode==='image')showView('workspace');};$('sound').onclick=()=>{changeMode('sound');if(mode==='sound')showView('workspace');};
-$('add').onclick=()=>{if(classes.length<6){classes.push(makeClass('Class '+(classes.length+1)));invalidate();renderClasses();}};
+$('add').onclick=()=>{if(classes.length<6){let n=1;while(classes.some(c=>c.name.toLowerCase()==='class '+n))n++;classes.push(makeClass('Class '+n));invalidate();renderClasses();}};
 $('start').onclick=start;$('stop').onclick=()=>{resetCapture();status('Capture stopped.');renderModel();};
 $('test-start').onclick=()=>{if(stream){resetCapture();renderModel();status('Capture stopped.');}else start();};
 $('train').onclick=async()=>{
