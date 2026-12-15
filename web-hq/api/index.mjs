@@ -1,11 +1,12 @@
 import web from '../dist/server/index.js';
+import {requestBodyLimit} from '../server/request-limits.mjs';
 import {productionDatabase} from '../server/postgres.mjs';
 export function createHandler({basePath='',environment=()=>process.env,database=productionDatabase}={}){return async function handler(req,res){
  try{
   const url=new URL(req.url,`https://${req.headers.host}`);
   if(typeof req.query?.route==='string'){url.pathname=basePath+'/'+req.query.route.replace(/^\//,'');url.searchParams.delete('route');}
   const internalPath=basePath?url.pathname.slice(basePath.length):url.pathname;
-  const maxBytes=/^\/api\/projects\/[^/]+\/media$/.test(internalPath)?4400000:internalPath==='/api/studio/lab3d'?4050000:internalPath==='/api/studio/lab3d/images'?2850000:650000;
+  const maxBytes=requestBodyLimit(internalPath,req.method);
   let body;
   if(!['GET','HEAD'].includes(req.method)){
    if(req.body!==undefined)body=typeof req.body==='string'?req.body:Buffer.isBuffer(req.body)?req.body:JSON.stringify(req.body);

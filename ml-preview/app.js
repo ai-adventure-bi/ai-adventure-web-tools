@@ -1,3 +1,4 @@
+import {renderPredictionBars} from './prediction-bars.js';
 import {MIN_EXAMPLES,BACKGROUND_NAME,isBackground,trainingIssue} from './training-rules.js';
 import {prepareEngine,embedImage,embedSound,trainNeural,predictNeural,exportNeural,restoreNeural} from './neural-engine.js';
 import {ENGINE,MAX_EXAMPLES,encodeEmbedding as encode,decodeEmbedding as decode} from './neural-format.js';
@@ -185,7 +186,7 @@ function tick(){
 }
 async function showPrediction(f,trained=model,generation=epoch){
  const result=await predictNeural(trained,f);if(!result||model!==trained||generation!==epoch)return;const scores=result.scores;
- $('predictions').replaceChildren(...scores.map(c=>{const row=document.createElement('div');row.className='score';const label=document.createElement('label');const name=document.createElement('span');name.textContent=c.name;const score=document.createElement('span');score.textContent=Math.round(c.score*100)+'%';label.append(name,score);const bar=document.createElement('div');bar.className='bar';const fill=document.createElement('span');fill.style.width=(c.score*100)+'%';bar.append(fill);row.append(label,bar);return row;}));
+ renderPredictionBars($('predictions'),trained.classes,scores);
  $('winner').textContent=result.uncertain?'Not sure - try another example.':'Closest class: '+scores[0].name;
 }
 async function start(){

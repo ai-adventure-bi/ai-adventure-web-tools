@@ -1,3 +1,4 @@
+import {ML_DATASET_MAX_BYTES} from './request-limits.mjs';
 import {trainingIssue} from '../../ml-preview/training-rules.js';
 import {requireStudentCapability} from './studio-policy.mjs';
 import {validateMedia} from './media.mjs';
@@ -88,7 +89,7 @@ export async function studioMlDataset({req,url,match,env,user,db,json,fail,body,
  }
  if(req.method!=='POST'||id)fail(405,'Method not allowed.');
  await limit(db,'studio-ml:'+user.id,20,60000);
- const input=validateDataset(await body(req,3900000),fail);
+ const input=validateDataset(await body(req,ML_DATASET_MAX_BYTES),fail);
  const dataset=JSON.stringify({version:input.version,trained:input.trained,classes:input.classes,...(input.version===4?{engine:input.engine,dim:input.dim,neural:input.neural}:{})});
  await query('INSERT INTO ml_datasets(id,owner_id,class_id,title,mode,dataset,created,visibility) SELECT ?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM ml_datasets WHERE owner_id=? AND class_id=?)<50 ON CONFLICT(id) DO NOTHING',input.id,user.id,classId,input.title,input.mode,dataset,Date.now(),student?'private':'teacher',user.id,classId).run();
  const row=await query('SELECT id,title,mode,dataset,created,visibility FROM ml_datasets WHERE id=? AND owner_id=? AND class_id=?',input.id,user.id,classId).first();
