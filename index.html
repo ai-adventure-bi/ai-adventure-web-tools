@@ -20,8 +20,13 @@
   .home-hero { background:var(--panel); border:1px solid var(--line); border-radius:24px; padding:24px 30px; margin:10px 0 24px }
   .home-hero h2 { margin:0 0 7px; font-size:26px }
   .home-hero p,.home-tool p { color:var(--muted); margin:0 }
-  .home-tools,.creation-groups,.creation-grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)) }
-  .home-tool,.creation-category,.creation-tile { background:var(--panel); border:1px solid var(--line); border-radius:18px; color:inherit; text-decoration:none }
+  .home-tools,.home-staff-tools,.creation-groups,.creation-grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)) }
+  .home-tool,.home-activities,.creation-category,.creation-tile { background:var(--panel); border:1px solid var(--line); border-radius:18px; color:inherit; text-decoration:none }
+  .home-staff-tools { margin-top:16px; grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr)) }
+  .home-activities { grid-column:span 2; display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:108px; padding:16px 20px; font-size:20px; font-weight:750 }
+  .home-activities:hover { border-color:#775be8 }
+  .home-activities:focus-visible { outline:2px solid #775be8; outline-offset:3px }
+  @media(max-width:483px){ .home-activities { grid-column:1 / -1 } }
   .home-tool { display:flex; flex-direction:column; align-items:flex-start; gap:10px; min-height:185px; padding:20px }
   .home-tool h3 { font-size:20px; margin:0 }
   .home-tool span:last-child { margin-top:auto; font-size:14px; font-weight:750 }
@@ -73,6 +78,9 @@
   <section class="home-hero"><h2>Studio tools</h2><p id="intro">Choose a tool to get started.</p></section>
   <p id="status" role="status">Checking your sign-in.</p>
   <section class="home-tools" id="tools" aria-label="Studio tools"></section>
+  <div class="home-staff-tools" id="staff-tools" hidden>
+   <a class="home-activities" href="/activities/">Activities <span aria-hidden="true">&rarr;</span></a>
+  </div>
  </main>
 </div>
 <dialog class="creation-dialog" id="creations" aria-labelledby="creations-title">

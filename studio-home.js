@@ -34,6 +34,7 @@ async function api(path,body){
 const blocked=(id,guest)=>available[id]===false||(!user&&!guest);
 function renderTools(){
  el('studio-nav').hidden=!user;
+ el('staff-tools').hidden=user?.role!=='teacher'&&user?.role!=='admin';
  el('settings-button').hidden=!user||user.role==='student';
  form.hidden=!!user;el('session').hidden=!user;el('name').textContent=user?.name||'';
  el('role').textContent=user?({student:'Student',teacher:'Teacher',admin:'Admin'}[user.role]):'';
