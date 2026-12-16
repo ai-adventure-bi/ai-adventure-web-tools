@@ -44,7 +44,11 @@ export function Management({me,api,post,Modal,Button,onClose,onRefresh,onPasswor
  {tab==='tools'&&me.classes.filter(c=>c.id===cid).map(c=><StudioPolicy key={c.id} classroom={c} api={api} post={post}/>)}
  {tab==='classes'&&<>{cid&&<React.Fragment key={cid}>
   <div className="toolbar-actions" aria-label="Student roster"><Button type="button" aria-pressed={!archive} className={!archive?'primary':''} disabled={busy} onClick={()=>switchArchive(false)}>Current students</Button><Button type="button" aria-pressed={archive} className={archive?'primary':''} disabled={busy} onClick={()=>switchArchive(true)}>Archive</Button></div>
-  {loading?<p role="status">Loading students…</p>:accountRows(archive?roster.filter(u=>u.disabled):active,true)}
+  {selectedStudents.length>0&&<div className="toolbar-actions" aria-label="Selected students">
+   <span role="status">{selectedStudents.length} selected</span>
+   {archive?<><Button disabled={busy} onClick={()=>studentAction(selectedStudents,'restore-student')}>Restore selected</Button><Button disabled={busy} onClick={()=>studentAction(selectedStudents,'delete-student')}>Permanently delete selected</Button></>:<Button disabled={busy} onClick={()=>studentAction(selectedStudents,'archive')}>Archive selected</Button>}
+  </div>}
+  {loading?<p role="status">Loading students.</p>:students.length?accountRows(students,true):<p>{archive?'No archived students.':'No current students.'}</p>}
   <StudentSetup cid={cid} Button={Button} busy={busy} post={post} run={run}/>
   {admin&&me.classes.filter(c=>c.id===cid).map(c=><section key={c.id}>{form('Classroom settings',`/classes/${cid}`,<>{field('name','School / classroom name','text',c.name)}{assignments(c)}</>)}</section>)}
  </React.Fragment>}{admin&&form('Create a school classroom','/classes',<>{field('name','School / classroom name')}{assignments()}</>)}</>}

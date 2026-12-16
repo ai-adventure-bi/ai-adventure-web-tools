@@ -20,7 +20,7 @@ function Settings({initialTab,onClose,onSignedOut}){
  const [me,setMe]=useState(null),[error,setError]=useState('');
  const refresh=async()=>{setMe(await api('/me'));};
  useEffect(()=>{api('/me').then(setMe).catch(e=>setError(e.message));},[]);
- if(!me)return <Modal title="Studio settings" onClose={onClose}><p role="status">{error||'Loading settings…'}</p></Modal>;
+ if(!me)return <SettingsPage title="Studio settings"><p role="status">{error||'Loading settings…'}</p></SettingsPage>;
  if(me.user.role==='student')return <SelfAccount user={me.user} post={post} Modal={SettingsPage} onClose={onClose} onSaved={refresh} onPasswordChanged={onSignedOut}/>;
  return <Management me={me} api={api} post={post} Modal={Modal} Layout={SettingsPage} Button={Button} initialTab={initialTab} onClose={onClose} onRefresh={refresh} onPasswordChanged={onSignedOut}/>;
 }
