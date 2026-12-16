@@ -31,13 +31,31 @@ function WebsiteRows({projects,me,api,post,go,Modal,onRefresh,Preview,gallery=fa
  return <>{error&&<p className="error-box">{error}</p>}<div className={gallery?'site-grid personal-site-grid':'website-rows'}>{projects.map(p=>{
  const canVisitUpdatedDraft=gallery&&!p.trashed&&p.owner===me.id&&p.published_id&&p.has_draft_update;
  const visit=p.published_id?`/c/${p.classSlug}/${p.slug}`:'/draft/'+p.id;
+ const visitAction=!p.trashed&&(p.published_id||gallery)&&(
+  <button className="button" onClick={()=>go(visit)}>{p.published_id?(gallery?'Visit live':'Visit'):'Visit draft'}</button>
+ );
+ const draftAction=canVisitUpdatedDraft&&<button className="button" onClick={()=>go('/draft/'+p.id)}>Visit draft</button>;
+ const editAction=!p.trashed&&p.owner===me.id&&<button className="button primary" onClick={()=>go('/studio/'+p.id)}>Edit</button>;
+ const fileActions=<>
+  <button className="button" onClick={()=>setCode('/projects/'+p.id+'/inspect')}>View {p.trashed?'saved':'draft'} code</button>
+  <button className="button" disabled={busy===p.id} onClick={()=>trash(p,!p.trashed)}>{p.trashed?'Restore to drafts':'Move to trash'}</button>
+  {!!p.trashed&&<button className="button" disabled={busy===p.id} onClick={()=>setDeleting(p)}>Delete permanently</button>}
+ </>;
  return <article className={gallery?`site-card ${p.colour}`:'website-row'} key={p.id}>
  {gallery&&<div className="card-window">
   <div className={`card-placeholder ${p.colour}`}><strong>{p.title}</strong><small>{p.published_id?'Published website':'Private draft'}</small></div>
   {p.published_id&&p.has_thumbnail?<img className="site-thumbnail" src={withBase(`/api/thumbnails/${p.id}/${p.published_id}`)} alt="" loading="lazy" onError={e=>{e.currentTarget.hidden=true;}}/>:!p.published_id&&<DraftThumbnail id={p.id} api={api} Preview={Preview}/>}
   <button className="window-hit" aria-label={`Visit ${p.title}${p.published_id?'':' draft'}`} onClick={()=>go(visit)}><span>{p.published_id?'Visit website':'Visit draft'}</span></button>
  </div>}
- <div className={gallery?'card-details':undefined}><div><h3>{p.title}</h3><p>{p.className} · {p.trashed?'In trash':p.pending_review_id?(p.published_id?'Published · update waiting for approval':'Waiting for teacher approval'):p.published_id?'Published':'Draft'}</p></div><div className="toolbar-actions">{!p.trashed&&(p.published_id||gallery)&&<button className="button" onClick={()=>go(visit)}>{p.published_id?'Visit':'Visit draft'}</button>}{canVisitUpdatedDraft&&<button className="button" onClick={()=>go('/draft/'+p.id)}>Visit draft</button>}{!p.trashed&&p.owner===me.id&&<button className="button primary" onClick={()=>go('/studio/'+p.id)}>Edit</button>}<button className="button" onClick={()=>setCode('/projects/'+p.id+'/inspect')}>View {p.trashed?'saved':'draft'} code</button><button className="button" disabled={busy===p.id} onClick={()=>trash(p,!p.trashed)}>{p.trashed?'Restore to drafts':'Move to trash'}</button>{!!p.trashed&&<button className="button" disabled={busy===p.id} onClick={()=>setDeleting(p)}>Delete permanently</button>}</div></div></article>;})}</div>{!projects.length&&<p className="empty-state">No websites here yet.</p>}{deleting&&<Modal title="Delete website permanently?" onClose={()=>{if(!busy)setDeleting(null);}}><p>Delete <strong>{deleting.title}</strong>, including its code, uploads, history and leaderboard scores?</p><p>This cannot be undone. Its current and previous addresses become available for new websites, so old links could lead to a different website later.</p>{error&&<p className="error-box">{error}</p>}<div className="modal-actions"><button className="button" disabled={!!busy} onClick={()=>setDeleting(null)}>Keep website</button><button className="button primary" disabled={!!busy} onClick={permanentlyDelete}>{busy?'Deleting…':'Delete permanently'}</button></div></Modal>}{code&&<CodeViewer Preview={Preview} path={code} api={api} Modal={Modal} onClose={()=>setCode(null)}/>}</>;
+ <div className={gallery?'card-details':undefined}><div><h3>{p.title}</h3><p>{p.className} · {p.trashed?'In trash':p.pending_review_id?(p.published_id?'Published · update waiting for approval':'Waiting for teacher approval'):p.published_id?'Published':'Draft'}</p></div>
+ {gallery?<div className="personal-card-actions">
+  <div className="personal-card-main-actions">{editAction}{visitAction}{draftAction}</div>
+  <details className="personal-card-more">
+   <summary>More actions</summary>
+   <div className="personal-card-extra-actions">{fileActions}</div>
+  </details>
+ </div>:<div className="toolbar-actions">{visitAction}{draftAction}{editAction}{fileActions}</div>}
+ </div></article>;})}</div>{!projects.length&&<p className="empty-state">No websites here yet.</p>}{deleting&&<Modal title="Delete website permanently?" onClose={()=>{if(!busy)setDeleting(null);}}><p>Delete <strong>{deleting.title}</strong>, including its code, uploads, history and leaderboard scores?</p><p>This cannot be undone. Its current and previous addresses become available for new websites, so old links could lead to a different website later.</p>{error&&<p className="error-box">{error}</p>}<div className="modal-actions"><button className="button" disabled={!!busy} onClick={()=>setDeleting(null)}>Keep website</button><button className="button primary" disabled={!!busy} onClick={permanentlyDelete}>{busy?'Deleting…':'Delete permanently'}</button></div></Modal>}{code&&<CodeViewer Preview={Preview} path={code} api={api} Modal={Modal} onClose={()=>setCode(null)}/>}</>;
 }
 export function PersonalSites({me,classId,setClassId,api,post,go,Modal,NewProject,Preview}){
  const [projects,setProjects]=useState([]),[error,setError]=useState(''),[trash,setTrash]=useState(false),[create,setCreate]=useState(false);
