@@ -68,6 +68,10 @@
       "destination": "/api/web-hq?route=:path*"
     },
     {
+      "source": "/api/quake-quest/heyotto/:action",
+      "destination": "/api/web-hq?route=api/studio/quake/:action"
+    },
+    {
       "source": "/api/quake-quest/:path*",
       "destination": "/api/quake-quest-gateway?__qqroute=:path*"
     }

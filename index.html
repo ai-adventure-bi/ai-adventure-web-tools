@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AI Adventure Web Tools</title>
+  <title>AI Adventure Studio</title>
   <style>
     :root { --ink:#173a52; --muted:#5f7889; --paper:#f7fcff; --blue:#2d9cdb; --pink:#ee6c90; --yellow:#ffd166; --green:#75c878; }
     * { box-sizing:border-box; }
@@ -22,50 +22,40 @@
     .open { margin-top:auto; padding-top:18px; color:#173a52; font-size:.9rem; font-weight:900; }
     .hint { max-width:760px; margin:38px auto 0; padding:17px 20px; border:1px dashed #9ac6d8; border-radius:16px; color:#456879; background:rgba(255,255,255,.58); line-height:1.45; text-align:center; }
     @media (prefers-reduced-motion:reduce) { * { transition:none!important; } }
+    [hidden]{display:none!important}
+    .signin{max-width:390px;margin:0 auto 28px;background:white;padding:22px;border-radius:20px}
+    .signin label{display:grid;gap:5px;margin-bottom:12px;font-weight:700}
+    .signin input,.signin button,.session button{font:inherit;padding:10px;border:1px solid #7993a4;border-radius:9px}
+    button{cursor:pointer;background:#bdf568;color:var(--ink);font-weight:700}
+    .personal{margin-top:28px;padding:16px 20px;border-radius:16px;background:#fff}
+    .personal h2{margin-top:0}
+    .personal summary{cursor:pointer;font-weight:700;padding:8px 0}
+    .personal a{display:inline-block;margin:4px 16px 4px 0;padding:6px 0;color:var(--ink);font-weight:700}
+    .session{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:20px}
   </style>
 </head>
 <body>
-  <main>
-    <header>
-      <h1>AI Adventure<br>Web Tools</h1>
-      <p>Interactive activities for investigating AI.</p>
-    </header>
-    <section class="tools" id="tools" aria-label="Available web tools"></section>
-    <!-- <p class="hint">To add a new activity later, add one item to the <strong>tools</strong> list near the bottom of this HTML file. Its folder should sit next to this page.</p> -->
-  </main>
-  <script>
-    // ADD NEW TOOLS HERE. `path` is the folder name beside this index.html.
-    // A tool with a `liveUrl` uses its local development address on this computer
-    // and its public address when this hub is online.
-    const tools = [
-      { path: "web-hq", liveUrl: "/web-hq", localUrl: "http://127.0.0.1:4185/", icon: "💾", title: "Web HQ", description: "Build websites and games, edit the code and visit your classmates’ creations.", color: "#BDF568" },
-      { path: "3d-lab", icon: "✦", title: "3D Lab", description: "Create an image, build and sculpt a 3D model, then send it off for printing.", color: "#BDF568" },
-      { path: "flybrain-child-edition", icon: "🪰", title: "FlyBrain", description: "Experiment with a digital fly’s senses, brain pathways, internal states, and behaviour.", color: "#FF5CDC" },
-      { path: "flybrain-layer-lab", icon: "🔬", title: "FlyBrain Layer Lab", description: "Rebuild the fruit fly's neural pathways.", color: "#5C8AFF" },
-      { path: "fly-goes-bowling", icon: "🎳", title: "Fly Goes Bowling", description: "Teach a fly to navigate a bowling alley using reinforcement learning.", color: "#FF932E" },
-      { path: "spectrograms", icon: "🎵", title: "Spectrograms", description: "Visualise sound and identify sounds in the jungle.", color: "#998AFF" },
-      { path: "mix-a-monster-tool", icon: "👹", title: "Mix-a-Monster", description: "Combine body parts to invent a new character.", color: "#FFDE5C" },
-      { path: "is-it-intelligent", icon: "🧠", title: "Is It Intelligent?", description: "Discuss the intelligence of various autonomous things.", color: "#FF5C5C" },
-      { path: "boids", icon: "🪶", title: "Boids", description: "Interact with a flocking simulation.", color: "#ABABAB" },
-      { path: "art-styles", icon: "🎨", title: "Art Styles", description: "Sort the artworks of various painters.", color: "#F863DA" },
-      { path: "quake-quest", icon: "🌍", title: "Quake Quest", description: "Use regularly updated BGS earthquake and station data to detect and simulate earthquakes.", color: "#FFA05C" },
-      { path: "seismometer", icon: "📡", title: "Seismometer", description: "Use your gyroscope to detect vibrations.", color: "#8FFAD1" },
-      { path: "game-of-life", icon: "🧬", title: "Conway's Game of Life", description: "A zero-player rules-based cellular automaton.", color: "#D063F8" },
-      { path: "auto-agents", icon: "👣", title: "Auto-Agents", description: "Make your own rules-based simulation.", color: "#FFC400" },
-      { path: "eliza", icon: "🖥️", title: "ELIZA", description: "Talk to ELIZA, early natural language processing computer program.", color: "#0EAB00" },
-      { path: "topbot", icon: "🌀", title: "TopBot", description: "Use natural language processing to design 3D-printable spinning tops and yo-yos.", color: "#00AAFF" }
-    ];
-
-    const toolsEl = document.querySelector("#tools");
-    tools.forEach(tool => {
-      const card = document.createElement("a");
-      card.className = "tool";
-      const runningLocally = location.protocol === "file:" || ["localhost", "127.0.0.1"].includes(location.hostname);
-      card.href = tool.liveUrl ? (runningLocally ? tool.localUrl : tool.liveUrl) : `${tool.path}/index.html`;
-      card.style.setProperty("--card", tool.color);
-      card.innerHTML = `<div class="tool-inner"><div class="icon" aria-hidden="true">${tool.icon}</div><h2>${tool.title}</h2><p class="description">${tool.description}</p><span class="open">Open web tool →</span></div>`;
-      toolsEl.append(card);
-    });
-  </script>
+<main>
+ <header><h1>AI Adventure<br>Studio</h1><p>Choose a tool and start creating.</p></header>
+ <form id="signin" class="signin" hidden>
+  <label>Username<input name="username" autocomplete="username" required></label>
+  <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+  <button type="submit">Sign in</button>
+ </form>
+ <p id="status" role="status" class="hint">Checking your sign-in…</p>
+ <div class="session" id="session" hidden><strong id="name"></strong><button id="signout" type="button">Sign out</button></div>
+ <section class="tools" id="tools" aria-label="Studio tools"></section>
+ <section id="personal" class="personal" hidden>
+  <h2>My creations</h2>
+  <div id="creation-links"></div>
+ </section>
+ <section id="teacher" class="personal" hidden>
+  <h2>Teacher workspace</h2>
+  <a href="/web-hq">Class settings and accounts</a>
+  <a href="/web-hq/reviews">Website approvals</a>
+  <a href="/web-hq/students">Student websites</a>
+ </section>
+</main>
+<script type="module" src="/studio-home.js"></script>
 </body>
 </html>

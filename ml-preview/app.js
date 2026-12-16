@@ -78,7 +78,7 @@ function renderClasses(){
   const label=document.createElement('label');label.textContent='Import saved class';label.append(importFile);options.append(label);body.append(options);card.append(body);return card;
  }));
  if(!activeClass||mode!=='sound')audioControls.hidden=true;
- $('save-shell').hidden=!classes.some(c=>c.examples.length);
+ $('save-shell').hidden=account?.role==='guest'||!classes.some(c=>c.examples.length);
  $('add').disabled=!!collecting||uploading||datasetBusy||classes.length>=6;
  $('save-dataset').disabled=datasetBusy||uploading||!!collecting||!classes.some(c=>c.examples.length);
  scheduleWires();
@@ -89,7 +89,7 @@ function renderClasses(){
 }
 function releaseModel(){const old=model;model=null;old?.dispose();}
 function renderModel(){
- $('test-ready').hidden=!model;$('export-model').hidden=!model;$('trained').hidden=!training&&!model;$('export-model').disabled=!model||datasetBusy;$('test-file').disabled=!model||uploading||datasetBusy;$('test-image').hidden=true;
+ $('test-ready').hidden=!model;$('save-from-test').hidden=account?.role==='guest';$('export-model').hidden=!model;$('trained').hidden=!training&&!model;$('export-model').disabled=!model||datasetBusy;$('test-file').disabled=!model||uploading||datasetBusy;$('test-image').hidden=true;
  if(!model)$('test-spectrum').hidden=true;
  if(!training){$('trained').textContent=model?'Ready to test!':'';$('metrics-summary').hidden=!model;if(model){$('training-accuracy').textContent=Math.round((model.history.at(-1)?.accuracy||0)*100)+'%';$('validation-accuracy').textContent=Math.round(model.accuracy*100)+'%';}}
  $('test-hint').textContent=model?(mode==='sound'?'Play a sound and watch the predictions.':'Upload an image the model has never seen.'):'Train a model to try it here.';
@@ -244,7 +244,7 @@ async function start(){
  }catch(error){if(generation===epoch){resetCapture();status(error.message||'Capture could not start.');}}
  finally{acquired?.getTracks().forEach(t=>t.stop());context?.close().catch(()=>{});if(generation===epoch){starting=false;$('start').disabled=!!stream;}}
 }
-function sameAccount(identity,previous){return identity.id===previous.id&&(identity.role==='student'?identity.classId===previous.classId:identity.classes?.some(c=>c.id===previous.classId));}
+function sameAccount(identity,previous){return identity.role==='guest'?previous.role==='guest':identity.id===previous.id&&(identity.role==='student'?identity.classId===previous.classId:identity.classes?.some(c=>c.id===previous.classId));}
 async function recheck(){
  if(checking||!account)return;checking=true;const previous=account,active=stream||starting;
  try{const identity=await access(active?'microphone':'');if(account===previous&&!sameAccount(identity,previous)){clearAccount();status('Your account changed. Reload to continue.');}}
@@ -379,7 +379,7 @@ async function listDatasets(){
 }
 function shareDataset(id,action){return datasetOperation(async()=>{await datasetRequest('/'+id,'PATCH',{action});datasetStatus('Sharing status updated.');await listDatasets();});}
 async function datasetOperation(operation){
- if(datasetBusy||uploading||collecting||!account)return;
+ if(datasetBusy||uploading||collecting||!account||account.role==='guest')return;
  const owner=account;datasetBusy=true;renderClasses();renderModel();
  try{await operation(owner);}catch(error){if(account===owner)datasetStatus(error.message);}
  finally{datasetBusy=false;renderClasses();renderModel();}
@@ -450,9 +450,9 @@ $('cancel-train').onclick=()=>{cancelTraining=true;status('Stopping training...'
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='sound')resetCapture();else if(!document.hidden)recheck();});
 window.addEventListener('pagehide',resetCapture);
 $('export-model').onclick=async()=>{if(model){const trained=model;try{const neural=await exportNeural(trained);if(model===trained)downloadJson(($('dataset-title').value.trim()||'model')+'.json',{type:'studio-ml-model',version:4,mode,classes:trained.classes,neural});}catch(error){status(error.message);}}};
-try{account=await access();if(account.role!=='student'){
+try{account=await access();$('library-view').hidden=account.role==='guest';if(account.role!=='student'&&account.role!=='guest'){
  if(!account.classes?.length)throw Error('No assigned classrooms.');
  const select=$('class-choice');for(const c of account.classes){const o=document.createElement('option');o.value=c.id;o.textContent=c.name;select.append(o);}
  account.classId=select.value;$('teacher-class').hidden=false;$('pending-section').hidden=false;
  select.onchange=async()=>{if(datasetBusy||uploading||collecting||(dirty&&classes.some(c=>c.examples.length)&&!confirm('Discard unsaved examples and switch classroom?'))){select.value=account.classId;return;}account={...account,classId:select.value};setMode('image');reset();$('dataset-title').value='';await listDatasets();};
- }$('account').textContent=account.name;$('studio').hidden=false;setMode('image');reset();await listDatasets();status('');setInterval(recheck,5000);}catch(error){status(error.message);}
+ }$('account').textContent=account.name;$('studio').hidden=false;setMode('image');reset();if(account.role!=='guest'){await listDatasets();if(new URLSearchParams(location.search).get('view')==='library')showView('library');}status(account.role==='guest'?'Guest mode. Train and test here, or sign in to save projects.':'');setInterval(recheck,5000);}catch(error){status(error.message);}

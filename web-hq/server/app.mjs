@@ -2,6 +2,8 @@ import {numberedCode,groundedAnswer} from './question-lines.mjs';
 const INTER_SCHOOL_SHARING=false;
 import {projectModel,attachedMetadata} from './project-ml.mjs';
 import {mlInstructions,attachedModel} from '../src/ml-contract.mjs';
+import {studioTools} from '../src/studio-tools.mjs';
+import {studioQuake} from './studio-quake.mjs';
 import {vault} from './studio-vault.mjs';
 import {studioLabPrint,labPrintRoute} from './studio-lab-print.mjs';
 import {studioLabGeneration,labGenerationRoute} from './studio-lab-generation.mjs';
@@ -122,12 +124,24 @@ export async function api(req,env){
   }
 
   const manages=async cid=>user.role==='admin'||(user.role==='teacher'&&!!await first(db,'SELECT c.id FROM classes c WHERE c.id=? AND (c.teacher=? OR EXISTS(SELECT 1 FROM class_teachers ct WHERE ct.class_id=c.id AND ct.user_id=?))',cid,user.id,user.id));
+  const quake=path.match(/^\/api\/studio\/quake\/(status|round|connect|disconnect|start|submit|reveal)$/);
+  if(quake)return await studioQuake({req,url,action:quake[1],env,session,db,json,fail,body,limit,requireStudentCapability});
   const ml=mlDatasetRoute(path);
   if(ml)return await studioMlDataset({req,url,match:ml,env,user,db,json,fail,body,limit,manages});
+  if(path==='/api/studio/home'&&req.method==='GET'){
+   const available={ml:env.STUDIO_ML_PREVIEW==='1',sundial:env.STUDIO_SUNDIAL_PREVIEW==='1'&&!!env.STUDIO_SUNDIAL_ORIGIN};
+   if(user?.role==='student'){
+    const [global,local]=await Promise.all([readPolicy(db,null),readPolicy(db,user.class_id)]);
+    for(const tool of Object.keys(studioTools).filter(tool=>tool!=='quake')){
+     if(global.rules[tool]?.enabled===false||local.rules[tool]?.enabled===false)available[tool]=false;
+    }
+   }
+   return json({user:user?safeUser(user):null,available});
+  }
   if(path==='/api/studio/ml/access'){
    if(env.STUDIO_ML_PREVIEW!=='1')fail(404,'Machine Learning Studio preview is unavailable.');
    if(req.method!=='GET')fail(405,'Method not allowed.');
-   if(!user)fail(401,'Sign in to Web HQ.');
+   if(!user)return json({id:null,name:'Guest',role:'guest'});
    if(['teacher','admin'].includes(user.role)){
     const classes=await all(db,"SELECT c.id,c.name FROM classes c WHERE ?='admin' OR c.teacher=? OR EXISTS(SELECT 1 FROM class_teachers ct WHERE ct.class_id=c.id AND ct.user_id=?) ORDER BY c.name",user.role,user.id,user.id);
     return json({id:user.id,name:user.name,role:user.role,classes});

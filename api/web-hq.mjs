@@ -3,8 +3,10 @@ import {validateLabProject,validateLabPrintProject} from '../3d-lab/lab/api.mjs'
 import {validateRecipe} from '../topbot/js/recipe-validation.js';
 import {createHandler} from '../web-hq/api/index.mjs';
 export default createHandler({basePath:'/web-hq',environment:()=>({
- STUDIO_ML_PREVIEW:process.env.VERCEL_ENV==='preview'&&process.env.WEB_HQ_ML_PREVIEW==='1'?'1':'0',
- STUDIO_SUNDIAL_PREVIEW:process.env.VERCEL_ENV==='preview'?'1':'0',
+ STUDIO_ML_PREVIEW:process.env.WEB_HQ_ML_PREVIEW==='1'?'1':'0',
+ QUAKE_BACKEND_URL:process.env.QUAKE_BACKEND_URL,
+ QUAKE_PROXY_TOKEN:process.env.QUAKE_PROXY_TOKEN,
+ STUDIO_SUNDIAL_PREVIEW:process.env.WEB_HQ_SUNDIAL_ORIGIN?'1':'0',
  STUDIO_SUNDIAL_ORIGIN:process.env.WEB_HQ_SUNDIAL_ORIGIN,
  STUDIO_SUNDIAL_SECRET:process.env.WEB_HQ_SUNDIAL_SECRET,
  STUDIO_SUNDIAL_STORY:process.env.WEB_HQ_SUNDIAL_STORY,
@@ -17,7 +19,7 @@ export default createHandler({basePath:'/web-hq',environment:()=>({
  DATABASE_URL:process.env.WEB_HQ_DATABASE_URL,
  SUPABASE_URL:process.env.WEB_HQ_SUPABASE_URL,
  SUPABASE_SECRET_KEY:process.env.WEB_HQ_SUPABASE_SECRET_KEY,
- STUDIO_SHARED_SESSION:process.env.WEB_HQ_SHARED_SESSION,
+ STUDIO_SHARED_SESSION:process.env.WEB_HQ_SHARED_SESSION??'1',
  STUDIO_SETUP_TOKEN:process.env.WEB_HQ_SETUP_TOKEN,
  HEYOTTO_MODEL:process.env.WEB_HQ_HEYOTTO_MODEL||'heyotto-code',
  HEYOTTO_APP_ID:process.env.WEB_HQ_HEYOTTO_APP_ID,
