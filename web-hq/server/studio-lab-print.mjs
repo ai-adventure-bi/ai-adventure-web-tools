@@ -29,7 +29,16 @@ export async function studioLabPrint({req,url,env,user,db,json,fail,body,limit,m
 
   if (!['teacher','admin'].includes(user.role)) fail(403,'Teacher access is required.');
   const cid = url.searchParams.get('class');
-  if (!cid || !await manages(cid)) fail(404,'That classroom is not available.');
+  if (!cid) {
+    if (req.method !== 'GET') fail(405,'Method not allowed.');
+    const {results} = await query(`SELECT c.id,c.name,COUNT(p.id) AS submitted,COUNT(p.id)-COUNT(p.printed_at) AS waiting
+      FROM classes c LEFT JOIN lab_account_projects p ON p.class_id=c.id AND p.queued_at IS NOT NULL
+      WHERE ?='admin' OR c.teacher=? OR EXISTS (SELECT 1 FROM class_teachers ct WHERE ct.class_id=c.id AND ct.user_id=?)
+      GROUP BY c.id,c.name ORDER BY c.name,c.id`,
+      user.role,user.id,user.id).all();
+    return json({classes:results});
+  }
+  if (!await manages(cid)) fail(404,'That classroom is not available.');
   const id = url.searchParams.get('id'), owner = url.searchParams.get('owner');
   if (id && owner && req.method === 'GET') {
     const job = await query(`SELECT packed FROM lab_account_projects

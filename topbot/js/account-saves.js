@@ -1,5 +1,5 @@
-import {mountSavedProjects,openStaffWindow} from '/studio-collections.js';
-import {mountAccountPrintRoom} from './account-print-room.js';
+import {mountSavedProjects} from '/studio-collections.js';
+import {mountPrintRoom} from '/studio-print-room.js';
 const endpoint='/web-hq/api/studio/topbot';
 async function request(path='',data){
  const response=await fetch(endpoint+path,{
@@ -12,13 +12,13 @@ async function request(path='',data){
  return result;
 }
 
-export async function mountAccountSaves({readDesign,openDesign,downloadPrintJob,previewDesign}){
+export async function mountAccountSaves({readDesign,openDesign,exportPrintJob,previewPrintJob,previewDesign}){
  const panel=document.getElementById('topbotAccountSaves');
  const printButton=document.getElementById('topbotSendPrint');
- const room=document.getElementById('topbotAccountPrintRoom');
- const openRoom=document.createElement('button');openRoom.type='button';openRoom.textContent='Classroom Print Room';openRoom.hidden=true;
- panel.after(openRoom);
- openRoom.onclick=()=>openStaffWindow(room,'TopBot Print Room');
+ const openRoom=document.getElementById('topbotPrintEntry');
+ const savePanel=document.getElementById('topSavePanel');
+ mountPrintRoom({entry:openRoom,tool:'TopBot',noun:'Tops',request,load:request,
+  preview:previewPrintJob,exportSTL:exportPrintJob,filament:true});
  mountSavedProjects({panel,printButton,label:'tops',
   async list(offset){const data=await request('?offset='+offset);return {items:data.designs,nextOffset:data.nextOffset};},
   load:id=>request('/'+encodeURIComponent(id)),
@@ -27,7 +27,6 @@ export async function mountAccountSaves({readDesign,openDesign,downloadPrintJob,
   save:(operation,snapshot)=>request('',{id:operation.id,replace:operation.replace,title:operation.title,...snapshot.design}),
   print:id=>request('/print',{id})
  });
- let staffMounted=false;
  async function syncAccess(){
   try{
    const mode=await request('?status=1');
@@ -35,15 +34,12 @@ export async function mountAccountSaves({readDesign,openDesign,downloadPrintJob,
    for(const item of document.querySelectorAll('[data-legacy-topbot-save]'))item.classList.add('hidden');
    const legacy=document.getElementById('openPrintRoom');
    if(legacy)legacy.hidden=true;
+   savePanel.hidden=mode.staff;
    panel.hidden=printButton.hidden=mode.staff;
    openRoom.hidden=!mode.staff;
-   const summary=document.querySelector('#topSavePanel summary');
-   summary.querySelector('strong').textContent=mode.staff?'Classroom printing':'My spinning tops';
-   summary.querySelector('small').textContent=mode.staff?'Manage requests by classroom':'Open or save a design';
-   if(mode.staff&&!staffMounted){
-    staffMounted=true;
-    await mountAccountPrintRoom({panel:room,request,download:downloadPrintJob});
-   }
+   const summary=savePanel.querySelector('summary');
+   summary.querySelector('strong').textContent='My spinning tops';
+   summary.querySelector('small').textContent='Open or save a design';
   }catch{/* Manual design remains available. */}
  }
  window.addEventListener('studio-login',()=>void syncAccess());

@@ -22,8 +22,10 @@ export async function studioTopbotPrint({req, url, env, user, db, json, fail, bo
   const cid = url.searchParams.get('class') || '';
   if (!cid) {
     if (req.method !== 'GET') fail(405, 'Method not allowed.');
-    const {results} = await query(`SELECT c.id,c.name FROM classes c WHERE ?='admin' OR c.teacher=? OR
-      EXISTS (SELECT 1 FROM class_teachers ct WHERE ct.class_id=c.id AND ct.user_id=?) ORDER BY c.name,c.id`,
+    const {results} = await query(`SELECT c.id,c.name,COUNT(d.id) AS submitted,COUNT(d.id)-COUNT(d.printed_at) AS waiting
+      FROM classes c LEFT JOIN topbot_designs d ON d.class_id=c.id AND d.queued_at IS NOT NULL
+      WHERE ?='admin' OR c.teacher=? OR EXISTS (SELECT 1 FROM class_teachers ct WHERE ct.class_id=c.id AND ct.user_id=?)
+      GROUP BY c.id,c.name ORDER BY c.name,c.id`,
       user.role,user.id,user.id).all();
     return json({classes:results});
   }

@@ -74,7 +74,14 @@ test('TopBot account saves are private, reopenable, idempotent and scoped by cla
   assert.equal((await call(item,'other')).status,404);
   assert.equal((await call(item,'other',{printed:true})).status,404);
   assert.equal((await (await call(item,'staff')).json()).recipe.bodyDiameter,DEFAULT.bodyDiameter);
+  const room = path+'/print-room';
+  assert.equal((await call(room,'a')).status,403);
+  const {classes} = await (await call(room,'staff')).json();
+  assert.deepEqual(classes.map(({id,submitted,waiting})=>({id,submitted,waiting})),[{id:'oak',submitted:1,waiting:1}]);
   assert.equal((await (await call(item,'staff',{printed:true})).json()).printed,true);
+  const printedRoom = await (await call(room,'staff')).json();
+  assert.equal(printedRoom.classes[0].waiting,0);
+  assert.equal(printedRoom.classes[0].submitted,1);
   assert.equal((await (await call(print,'a',{id:input.id})).json()).status,'printed');
   assert.equal((await (await call(item,'staff',{printed:false})).json()).printed,false);
   assert.equal((await call('/studio/policy/oak','staff',{

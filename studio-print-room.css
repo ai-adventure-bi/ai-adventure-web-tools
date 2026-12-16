@@ -1,0 +1,57 @@
+.studio-print-mode > :not(.studio-print-room) { display:none !important }
+.studio-print-room[hidden],.studio-print-entry[hidden],.filament-save-row[hidden] { display:none !important }
+.studio-print-entry.studio-print-entry {
+  display:flex; align-items:center; justify-content:space-between; gap:14px; width:100%;
+  padding:12px 16px; border:1px solid #17231d; border-radius:18px; box-shadow:2px 3px #17231d;
+  background:#fffdf6; color:#17231d; text-align:left; cursor:pointer;
+}
+.studio-print-entry strong,.studio-print-entry small { display:block; letter-spacing:normal }
+.studio-print-entry strong { font:750 17px system-ui,sans-serif }
+.studio-print-entry small { font:500 12px system-ui,sans-serif }
+.studio-print-entry > span:last-child {
+  display:grid; place-items:center; flex:0 0 34px; height:34px; border-radius:50%;
+  border:1px solid #17231d; background:#bdf268;
+}
+.studio-print-room.studio-print-room {
+  display:block; width:min(100%,1100px); margin:12px auto 64px; color:#17231d;
+  font:500 14px/1.45 system-ui,sans-serif;
+}
+.studio-print-room h1 { font-size:clamp(42px,7vw,62px); line-height:1; letter-spacing:-.05em; margin:-14px 0 20px; width:fit-content }
+.studio-print-room h2 { font-size:20px; letter-spacing:0; margin:0 }
+.studio-print-room small { display:block; letter-spacing:normal; color:#48584d }
+.print-room-tool { color:#6546bf; font-weight:750 }
+.print-room-toolbar,.print-room-line,.print-room-controls { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+.print-room-toolbar { justify-content:space-between }
+.studio-print-room button {
+  border:1px solid #17231d; border-radius:11px; padding:8px 11px; min-height:38px;
+  background:#fffdf6; color:#17231d; font:650 13px system-ui,sans-serif; cursor:pointer;
+}
+.studio-print-room button:disabled { opacity:.5; cursor:default }
+.print-room-stats {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:14px 0 24px;
+}
+.print-room-card {
+  background:#fffdf6; border:1px solid #17231d; border-radius:18px;
+  box-shadow:2px 4px #17231d; padding:16px 18px;
+}
+.print-room-stats strong,.print-room-count strong { font-size:26px }
+.print-room-line > :first-child { flex:1 1 180px; min-width:0; overflow-wrap:anywhere }
+.print-room-card.print-room-line { margin:12px 0 }
+.print-room-count { text-align:right }
+.print-room-controls,.print-room-job {
+  background:#fffdf6; border:1px solid #c9c6b9; border-radius:13px; padding:10px 12px; margin:10px 0;
+}
+.print-room-controls { background:#eeece0 }
+.studio-print-room label { display:flex; align-items:center; gap:8px; margin:0; font-weight:700 }
+.studio-print-room label select { margin:0; min-height:36px; width:auto; padding:5px; border-radius:8px; font:inherit }
+.print-room-job small { margin-left:24px }
+.print-room-job .print-room-open { background:#775be8; color:white }
+.print-room-status { border-radius:20px; padding:4px 10px; background:#fae4a9 }
+.print-room-status[data-printed=true] { background:#e0f0ca }
+.print-room-preview { height:clamp(225px,55vh,525px); margin:12px 0; overflow:hidden; border-radius:12px; background:#eeece0 }
+.print-room-preview canvas { display:block; width:100%; height:100%; touch-action:none }
+.print-room-preview ~ button { margin-right:8px }
+@media(max-width:600px) {
+  .print-room-stats { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .studio-print-room h1 { margin:10px 0 16px }
+}

@@ -13,7 +13,7 @@
   <title>TopBot</title>
 
   <link rel="stylesheet" href="css/topbot.css" />
-<link rel="stylesheet" href="/studio-collections.css"></head>
+<link rel="stylesheet" href="/studio-collections.css"><link rel="stylesheet" href="/studio-print-room.css"></head>
 
 <body>
 
@@ -312,6 +312,7 @@
            SAVE + SHARE
            ===================================================== -->
 
+      <button id="topbotPrintEntry" class="studio-print-entry" type="button" hidden><span><strong>Classroom printing</strong><small>Manage requests by classroom</small></span><span aria-hidden="true">&#10022;</span></button>
       <details
         class="top-save-panel"
         id="topSavePanel"
@@ -459,16 +460,6 @@
           </div>
 
 
-          <section id="topbotAccountPrintRoom" class="studio-staff-panel" hidden>
-            <fieldset>
-
-              <label>Classroom <select></select></label>
-              <button type="button" data-refresh-jobs>Refresh queue</button>
-              <ul data-jobs></ul>
-              <button type="button" data-more-jobs hidden>Show more requests</button>
-            </fieldset>
-            <p role="status"></p>
-          </section>
           <section id="topbotAccountSaves" class="studio-project-bar" hidden>
             <label>Design name <input maxlength="60" autocomplete="off"></label>
             <div class="studio-project-actions"><button type="button" data-open>Open</button><button class="primary" type="button" data-save>Save</button></div>

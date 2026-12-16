@@ -76,7 +76,14 @@ test('Workshop account copies are private, validated and scoped by classroom', a
   assert.equal(stl.getUint32(80,true),12);
   for (const object of savedMesh) { object.geometry.dispose(); object.material.dispose(); }
   assert.equal((await call(item,'other',{printed:true})).status,404);
+  const room = path+'/print-room';
+  assert.equal((await call(room,'a')).status,403);
+  const {classes} = await (await call(room,'staff')).json();
+  assert.deepEqual(classes.map(({id,submitted,waiting})=>({id,submitted,waiting})),[{id:'oak',submitted:1,waiting:1}]);
   assert.equal((await (await call(item,'staff',{printed:true})).json()).printed,true);
+  const printedRoom = await (await call(room,'staff')).json();
+  assert.equal(printedRoom.classes[0].waiting,0);
+  assert.equal(printedRoom.classes[0].submitted,1);
   assert.equal((await (await call(path+'/print','a',{id:input.id})).json()).status,'printed');
   assert.equal((await (await call(item,'staff',{printed:false})).json()).printed,false);
   assert.equal((await call('/studio/policy/oak','staff',{revision:0,session:null,rules:{lab3d:{enabled:false,hidden:false,blocked:[]}}})).status,200);

@@ -1,4 +1,3 @@
-import {openStaffWindow} from '/studio-collections.js';
 import {requireStudioLogin} from '/studio-login.js';
 import {importModelForEditor} from './model-import.js';
 import {reviewSimplifiedModel} from './import-preview.js';
@@ -50,15 +49,6 @@ async function beginImage(composer){
 $('beginForm').onsubmit=event=>{event.preventDefault();void beginImage(true);};
 $('startUpload').onclick=()=>void beginImage(false);
 $('newWorkshop').onclick=()=>showAccountWorkshop();
-$('teacherToggle').onclick=async()=>{
- try{
-  const user=await requireStudioLogin();
-  if(!user)return;
-  if(user.role==='student')throw Error('The classroom Print Room is for teachers.');
-  $('startAgain').click();
-  openStaffWindow($('accountWorkshopPrintRoom'),'3D Lab Print Room');
- }catch(error){$('startError').textContent=error.message;}
-};
 $('uploadModel').onclick=()=>{studentOnly();$('modelFile').click();};
 $('modelFile').onchange=async()=>{const file=$('modelFile').files[0];if(!file)return;try{studentOnly();if(app.objects.length&&app.revision!==savedRevision&&!confirm('Open this model? Save a device copy first if you want to keep unsaved edits.'))return;modelImportBusy=true;$('uploadModel').disabled=true;$('uploadModel').textContent='Processing model…';$('uploadModel').classList.add('isBusy');$('modelUploadStatus').textContent='Opening model…';syncSaveButtons(app);const controller=new AbortController();$('cancelModelImport').hidden=false;$('cancelModelImport').onclick=()=>controller.abort();const data=await importModelForEditor(file,{signal:controller.signal,onProgress:message=>$('modelUploadStatus').textContent=message});$('cancelModelImport').hidden=true;if(data.importSummary&&!await reviewSimplifiedModel(data)){$('modelUploadStatus').textContent='Upload cancelled. Your current model is unchanged.';return;}app.loadProject(data);window.dispatchEvent(new Event('studio-project-reset'));viewEpoch++;clearTimeout(pollTimer);localModel=true;staffMode=false;code='';document.querySelectorAll('.projectCode').forEach(el=>el.value='');loadedCode='';loadedVersion='';lastState=null;savedRevision=-1;localModelName=file.name.replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_-]/g,'-').slice(0,80)||'model';stage(2);document.querySelector('[data-stage="2"]').hidden=false;document.querySelector('[data-stage="2"]').disabled=false;app.setMode('orbit');$('staffGenerationNotice').hidden=true;say('Model opened on this device. Edit it, then use Download edited STL or Save project to device.');$('modelUploadStatus').textContent='';}catch(error){$('modelUploadStatus').textContent=error.message;say(error.message,true);}finally{modelImportBusy=false;$('cancelModelImport').hidden=true;$('uploadModel').disabled=false;$('uploadModel').textContent='Upload a 3D model →';$('uploadModel').classList.remove('isBusy');$('modelFile').value='';$('export').textContent=localModel?'Download edited STL':'Export STL';app.changed();}};
 $('startAgain').onclick=()=>{$('startAgain').hidden=true;$('startScreen').hidden=false;$('labMain').hidden=true;$('journey').hidden=true;};
@@ -201,7 +191,6 @@ void mountAccountImageReview({async openGenerated(url){
 }});
 void mountAccountProjects({
   showWorkshop:showAccountWorkshop,
-  download,
   read() {
     studentOnly();
     if (!app.objects.length) throw Error('Create or open a model first.');

@@ -9,7 +9,7 @@ const ignore=source=>source.name==='node_modules'||source.name==='.git'||source.
 await rm(output,{recursive:true,force:true});
 await mkdir(output,{recursive:true});
 await cp(new URL('../index.html',import.meta.url),new URL('../_site/index.html',import.meta.url));
-for(const file of ['studio-collections.js','studio-collections.css'])await cp(new URL('../'+file,import.meta.url),new URL('../_site/'+file,import.meta.url));
+for(const file of ['studio-collections.js','studio-collections.css','studio-print-room.js','studio-print-room.css','studio-zip.js'])await cp(new URL('../'+file,import.meta.url),new URL('../_site/'+file,import.meta.url));
 await cp(new URL('../studio-login.js',import.meta.url),new URL('../_site/studio-login.js',import.meta.url));
 await cp(new URL('../studio-home.js',import.meta.url),new URL('../_site/studio-home.js',import.meta.url));
 await cp(new URL('../activities/',import.meta.url),new URL('../_site/activities/',import.meta.url),{recursive:true});

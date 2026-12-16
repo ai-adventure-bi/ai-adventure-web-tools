@@ -1,4 +1,5 @@
 import {renderModelThumbnail} from '/studio-collections.js';
+import {mountPrintPreview} from '/studio-print-room.js';
 import {requireStudioLogin,studioUser} from '/studio-login.js';
 import {mountAccountSaves} from './account-saves.js';
 import {sharedRequest,allRecords,hasAdminSession,rememberAdminSession,forgetAdminSession} from './shared-storage.js';
@@ -344,69 +345,56 @@ async function downloadSavedTopStl(top, classroom) {
   downloadTopRecipeStl(top, classroom);
 }
 
-function downloadTopRecipeStl(top, classroom) {
-  const geometry =
-    buildSavedTopExportGeometry(top.recipe);
-
+function exportTopSTL(recipe) {
+  const geometry = buildSavedTopExportGeometry(recipe);
   try {
-    const exporter = new STLExporter();
+    const data = new STLExporter().parse(new THREE.Mesh(geometry), {binary:true});
+    return new Uint8Array(data.buffer,data.byteOffset,data.byteLength);
+  } finally { geometry.dispose(); }
+}
 
-    const exportMesh =
-      new THREE.Mesh(geometry);
+function downloadTopRecipeStl(top, classroom) {
+  const blob = new Blob([exportTopSTL(top.recipe)], {type:'model/stl'});
+  const url =
+    URL.createObjectURL(blob);
 
-    const data = exporter.parse(
-      exportMesh,
-      { binary: true }
+  const school =
+    safeStlFilenamePart(
+      classroom?.schoolName || 'School'
     );
 
-    const blob = new Blob(
-      [data],
-      { type: 'model/stl' }
+  const student =
+    safeStlFilenamePart(
+      top.studentName || 'Student'
     );
 
-    const url =
-      URL.createObjectURL(blob);
-
-    const school =
-      safeStlFilenamePart(
-        classroom?.schoolName || 'School'
-      );
-
-    const student =
-      safeStlFilenamePart(
-        top.studentName || 'Student'
-      );
-
-    const code =
-      safeStlFilenamePart(
-        top.topCode || 'Top'
-      );
-
-    const filament =
-      filamentFilenameLabel(
-        top.filament
-      );
-
-    const link =
-      document.createElement('a');
-
-    link.href = url;
-
-    link.download =
-      `${school}_${student}_${code}_${filament}.stl`;
-
-    document.body.append(link);
-
-    link.click();
-    link.remove();
-
-    setTimeout(
-      () => URL.revokeObjectURL(url),
-      2000
+  const code =
+    safeStlFilenamePart(
+      top.topCode || 'Top'
     );
-  } finally {
-    geometry.dispose();
-  }
+
+  const filament =
+    filamentFilenameLabel(
+      top.filament
+    );
+
+  const link =
+    document.createElement('a');
+
+  link.href = url;
+
+  link.download =
+    `${school}_${student}_${code}_${filament}.stl`;
+
+  document.body.append(link);
+
+  link.click();
+  link.remove();
+
+  setTimeout(
+    () => URL.revokeObjectURL(url),
+    2000
+  );
 }
 
 async function downloadSelectedTopStls() {
@@ -2150,9 +2138,12 @@ void mountAccountSaves({
     const mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:design.recipe.color||'#8e6df2',roughness:.62}));
     return renderModelThumbnail(THREE,[mesh]);
   },
-  downloadPrintJob: job => downloadTopRecipeStl({
-    recipe:job.recipe, filament:job.filament, studentName:job.student_name, topCode:job.id.slice(0,8)
-  }, {schoolName:job.class_name}),
+  exportPrintJob: job => exportTopSTL(job.recipe),
+  previewPrintJob: (viewport,job) => {
+    const mesh = new THREE.Mesh(buildSavedTopExportGeometry(job.recipe,false),
+      new THREE.MeshStandardMaterial({color:job.recipe.color||'#8e6df2',roughness:.62}));
+    return mountPrintPreview(THREE,OrbitControls,viewport,[mesh]);
+  },
   readDesign: () => {
     const recipe=validate(JSON.parse(editor.value));
     const thumbnail=document.createElement('canvas');
