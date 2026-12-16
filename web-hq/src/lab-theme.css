@@ -43,3 +43,11 @@ label{font-size:14px;font-weight:750;letter-spacing:0}input:not([type=checkbox])
 .account-editor-grid .form-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;width:100%;margin:0}
 .account-editor-grid .button{margin-top:auto;white-space:normal}
 @media(max-width:650px){.account-editor-grid{grid-template-columns:minmax(0,1fr)}}
+
+.student-setup{margin:18px 0;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--paper)}
+.student-setup summary{font-weight:800;cursor:pointer}
+.student-setup .toolbar-actions{margin:14px 0 0}
+.student-setup fieldset{min-width:0;border:0;padding:0;margin:0}
+.student-setup .form-grid{margin:12px 0}
+.student-batch-preview{margin:0 0 12px;color:var(--muted);overflow-wrap:anywhere}
+@media(max-width:620px){.student-setup .form-grid{grid-template-columns:minmax(0,1fr)}}

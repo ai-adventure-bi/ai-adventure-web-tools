@@ -1,9 +1,9 @@
 const tools=[
- ['webhq','Web HQ','Make websites and games.','#bdf268','/web-hq',false,'💾','Websites'],
- ['topbot','TopBot','Design a spinning top.','#c5eafa','/topbot/',true,'🌀','Spinning tops'],
- ['lab3d','3D Lab','Build and edit 3D models.','#ffd4ac','/3d-lab/',true,'✦','3D models'],
- ['quake','Quake Quest','Investigate real earthquakes.','#ffe1b6','/quake-quest/',true,'🌍'],
- ['sundial','Sundial','Explore and build a shared world.','#dfd0ff','/sundial/',false,'☀'],
+ ['webhq','Web HQ','Make websites and games.','#bdf568','/web-hq',false,'💾','Websites'],
+ ['topbot','TopBot','Design a spinning top.','#00aaff','/topbot/',true,'🌀','Spinning tops'],
+ ['lab3d','3D Lab','Build and edit 3D models.','#ffad68','/3d-lab/',true,'🧊','3D models'],
+ ['quake','Quake Quest','Investigate real earthquakes.','#ffa05c','/quake-quest/',true,'🌍'],
+ ['sundial','Sundial','Explore and build a shared world.','#194636','/sundial/',false,'☀'],
  ['ml','Machine Learning Studio','Train an image or sound model.','#f6cfe5','/machine-learning/',true,'🧠','ML models']
 ];
 const el=id=>document.getElementById(id);
@@ -44,6 +44,7 @@ function renderTools(){
   const card=node(disabled?'article':'a',null,'home-tool');
   if(disabled)card.setAttribute('aria-disabled','true');else card.href=url;
   card.style.setProperty('--card',color);
+  if(id==='sundial')card.classList.add('home-tool-dark');
   const mark=node('span',icon,'home-icon');mark.setAttribute('aria-hidden','true');
   card.append(mark,node('h3',title),node('p',description),node('span',available[id]===false?'Unavailable':disabled?'Sign in to open':user?'Open tool →':'Try as a guest →'));
   return card;

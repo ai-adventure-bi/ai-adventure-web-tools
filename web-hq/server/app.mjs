@@ -347,17 +347,44 @@ export async function api(req,env){
    if(assetRoute[2])return new Response(Buffer.from(file.data_url.split(',')[1],'base64'),{headers:{'content-type':file.mime,'cache-control':'no-store','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox"}});
    return json({dataUrl:file.data_url,name:file.name,mime:file.mime});
   }
-  let m=path.match(/^\/api\/classes\/([^/]+)(?:\/(roster|students|projects))?$/);
+  async function saveStudentKey(uid,vaultId,key){
+   await vault(env,'oracle_save_key',{account_id:vaultId,api_key:key},fail);
+   await query(db,'UPDATE users SET key_saved=1 WHERE id=?',uid).run();
+  }
+  let m=path.match(/^\/api\/classes\/([^/]+)(?:\/(roster|students|student-batch|projects))?$/);
   if(m){const c=await classAccess(m[1]);
    if(m[2]==='projects'&&req.method==='GET')return json({class:c,projects:await all(db,'SELECT p.id,p.owner,p.slug,v.title,v.description,CASE WHEN length(v.thumbnail)>0 THEN 1 ELSE 0 END AS has_thumbnail,p.published_id,p.updated,p.colour,p.share_external,u.name AS author FROM projects p JOIN users u ON u.id=p.owner JOIN versions v ON v.id=p.published_id WHERE p.class_id=? AND p.trashed=0 ORDER BY p.updated DESC,p.id',c.id)});
    staff();
    if(!m[2]&&req.method==='POST'){admin();const b=await body(req);if(b.schoolId)fail(400,'Each classroom is its school. No separate school assignment is needed.');let assignments=[];if(user.role==='admin'&&(b.teacherIds!==undefined||b.teacherId!==undefined)){await checkAssignment(b);assignments=[query(db,'UPDATE classes SET teacher=? WHERE id=?',b.teacherIds[0],c.id),...teacherStatements(c.id,b.teacherIds)];}await db.batch([query(db,'UPDATE classes SET name=?,description=?,shared=? WHERE id=?',text(b.name===undefined?c.name:b.name,'Classroom name'),b.description===undefined?c.description:String(b.description).slice(0,300),INTER_SCHOOL_SHARING?(b.shared===undefined?c.shared:(b.shared?1:0)):0,c.id),...assignments]);return json({ok:true});}
    if(m[2]==='roster'&&req.method==='GET')return json({users:(await all(db,"SELECT * FROM users WHERE class_id=? AND role='student' ORDER BY name",c.id)).map(safeUser)});
-   if(m[2]==='students'&&req.method==='POST'){
-    const b=await body(req),uid=id(),permanent=text(b.permanentId,'Permanent ID',80),username=permanent.toLowerCase(),password=text(b.password,'Password',100);
-    if(!/^[a-z0-9._-]{2,80}$/.test(username))fail(400,'Permanent IDs need 2â€“80 letters, numbers, dots, dashes or underscores.');
+   if(['students','student-batch'].includes(m[2])&&req.method==='POST'){
+    const b=await body(req,6000);
+    const password=text(b.password,'Password',100);
     if(password.length<8)fail(400,'Student passwords need at least 8 characters.');
-    await query(db,"INSERT INTO users(id,username,name,password,role,class_id,permanent_id,vault_id) VALUES(?,?,?,?,'student',?,?,?)",uid,username,text(b.name,'Display name'),await hashPassword(password),c.id,permanent,`studio:${uid}`).run();return json({id:uid});
+    const batch=m[2]==='student-batch';
+    let key='',people;
+    if(batch){
+     const prefix=text(b.prefix,'School prefix',40).toLowerCase(),start=b.start??1,count=b.count;
+     if(!/^[a-z][a-z0-9._-]*$/.test(prefix))fail(400,'Start the prefix with a letter and use only letters, numbers, dots, dashes or underscores.');
+     if(!Number.isInteger(start)||start<1||start>9999||!Number.isInteger(count)||count<1||count>40)fail(400,'Choose 1 to 40 students and a starting number from 1 to 9999.');
+     people=Array.from({length:count},(_,i)=>({id:id(),login:prefix+(start+i),name:prefix+(start+i)}));
+    }else{
+     const login=text(b.permanentId,'Permanent ID',80);
+     if(!/^[a-z0-9._-]{2,80}$/i.test(login))fail(400,'Permanent IDs need 2–80 letters, numbers, dots, dashes or underscores.');
+     key=b.key===undefined||b.key===''?'':text(b.key,'HeyOtto key',1000);
+     if(key&&key.length<8)fail(400,'That HeyOtto key is too short.');
+     people=[{id:id(),login,name:text(b.name,'Display name')}];
+    }
+    const statements=await Promise.all(people.map(async person=>query(db,
+     "INSERT INTO users(id,username,name,password,role,class_id,permanent_id,vault_id) VALUES(?,?,?,?,'student',?,?,?)",
+     person.id,person.login.toLowerCase(),person.name,await hashPassword(password),c.id,person.login,`studio:${person.id}`)));
+    await db.batch(statements,{accountManagement:true});
+    if(batch)return json({created:people.length});
+    const uid=people[0].id;
+    if(!key)return json({id:uid});
+    try{await saveStudentKey(uid,`studio:${uid}`,key);}
+    catch{return json({id:uid,keySaved:false});}
+    return json({id:uid,keySaved:true});
    }
   }
   m=path.match(/^\/api\/users\/([^/]+)(?:\/(key|password|disabled))?$/);
@@ -368,7 +395,7 @@ export async function api(req,env){
    const b=await body(req);
    if(user.role==='student'&&Object.keys(b).some(k=>!(m[2]==='password'?['password','currentPassword']:['name']).includes(k)))fail(403,'Your permanent ID and account settings cannot be changed.');
    if(target.role==='student'&&(b.username!==undefined||b.permanentId!==undefined))fail(403,'Student permanent IDs are fixed.');
-   if(m[2]==='key'){const key=text(b.key,'HeyOtto key',1000);if(key.length<8)fail(400,'That key is too short.');await vault(env,'oracle_save_key',{account_id:target.vault_id,api_key:key},fail);await query(db,'UPDATE users SET key_saved=1 WHERE id=?',target.id).run();}
+   if(m[2]==='key'){const key=text(b.key,'HeyOtto key',1000);if(key.length<8)fail(400,'That key is too short.');await saveStudentKey(target.id,target.vault_id,key);}
    else if(m[2]==='password'){if(target.id===user.id&&!await passwordMatches(String(b.currentPassword||''),target.password))fail(403,'Enter your current password.');const pw=text(b.password,'Password',100);if(pw.length<(target.role==='student'?8:1))fail(400,'Student passwords need at least 8 characters; staff passwords cannot be empty.');await db.batch([query(db,'UPDATE users SET password=? WHERE id=?',await hashPassword(pw),target.id),query(db,'DELETE FROM sessions WHERE user_id=?',target.id)]);}
    else {
     const username=b.username===undefined?target.username:text(b.username,'Username',40).toLowerCase(),name=b.name===undefined?target.name:text(b.name,'Name');if(target.role!=='student'&&!/^[a-z0-9._-]{2,40}$/.test(username))fail(400,'Usernames need 2â€“40 letters, numbers, dots, dashes or underscores.');

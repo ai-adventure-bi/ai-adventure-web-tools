@@ -39,6 +39,26 @@ test('students change only their display name and own password; staff accept sho
  }finally{f.DB.close();}
 });
 
+test('teachers can provision a classroom batch atomically and recover from a key-store failure',async()=>{
+ const f=await fixture();
+ try{
+  const teacher=await f.login('teacher'),pupil=await f.login('pupil');
+  const body={prefix:'Thomas',count:3,start:1,password:'batch-password'};
+  assert.equal((await f.request('/classes/pine/student-batch',teacher,body)).status,404);
+  assert.equal((await f.request('/classes/oak/student-batch',pupil,body)).status,403);
+  assert.equal((await f.request('/classes/oak/student-batch',teacher,{...body,start:2,count:1})).status,200);
+  assert.equal((await f.request('/classes/oak/student-batch',teacher,body)).status,409);
+  const created=await f.request('/classes/oak/student-batch',teacher,{...body,start:3});
+  assert.deepEqual(created.body,{created:3});
+  const rows=(await f.request('/classes/oak/roster',teacher)).body.users;
+  assert.deepEqual(rows.map(u=>u.username).filter(name=>name.startsWith('thomas')),['thomas2','thomas3','thomas4','thomas5']);
+  assert.equal((await f.request('/login',null,{username:'thomas4',password:'batch-password'})).status,200);
+  const single=await f.request('/classes/oak/students',teacher,{name:'New student',permanentId:'NEW-ONE',password:'test-password',key:'fixture-key'});
+  assert.equal(single.status,200);assert.equal(single.body.keySaved,false);
+  assert.equal((await f.request('/login',null,{username:'NEW-ONE',password:'test-password'})).status,200);
+ }finally{f.DB.close();}
+});
+
 async function fixture(){
  const DB=localDatabase(),pw=await hashPassword('testing-password');
  for(const [id,role,cid]of [['admin','admin',null],['teacher','teacher',null],['foreign','teacher',null],['pupil','student','oak'],['visitor','student','pine']])DB.raw.prepare('INSERT INTO users(id,username,name,password,role,class_id,permanent_id,vault_id) VALUES(?,?,?,?,?,?,?,?)').run(id,id,id,pw,role,cid,'permanent:'+id,'vault:'+id);
