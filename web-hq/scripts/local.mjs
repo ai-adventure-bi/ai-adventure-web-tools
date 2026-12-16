@@ -1,4 +1,5 @@
 import {createServer} from 'node:http';
+import {requestBodyLimit} from '../server/request-limits.mjs';
 import {mkdir,readFile} from 'node:fs/promises';
 import {localDatabase} from './db.mjs';
 import {hashPassword} from '../server/app.mjs';
@@ -29,6 +30,6 @@ if(!demo&&!env.STUDIO_SETUP_TOKEN&&!(await DB.prepare('SELECT id FROM users LIMI
  console.log('Teacher setup code: '+resolve('.local/teacher-setup.txt'));
 }
 const port=Number(process.env.PORT||4185);
-const server=createServer(async(req,res)=>{try{const chunks=[];let bytes=0;const maxBytes=/^\/api\/projects\/[^/]+\/media(?:\?|$)/.test(req.url)?4400000:650000;for await(const chunk of req){bytes+=chunk.length;if(bytes>maxBytes){res.writeHead(413);res.end('Too large');return;}chunks.push(chunk);}const request=new Request(`http://${req.headers.host}${req.url}`,{method:req.method,headers:req.headers,body:['GET','HEAD'].includes(req.method)?undefined:Buffer.concat(chunks)});const response=await worker.fetch(request,env,{});res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));}catch{res.writeHead(500);res.end('Local server error');}});
+const server=createServer(async(req,res)=>{try{const chunks=[];let bytes=0;const maxBytes=requestBodyLimit(new URL(req.url,'http://localhost').pathname,req.method);for await(const chunk of req){bytes+=chunk.length;if(bytes>maxBytes){res.writeHead(413);res.end('Too large');return;}chunks.push(chunk);}const request=new Request(`http://${req.headers.host}${req.url}`,{method:req.method,headers:req.headers,body:['GET','HEAD'].includes(req.method)?undefined:Buffer.concat(chunks)});const response=await worker.fetch(request,env,{});res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));}catch{res.writeHead(500);res.end('Local server error');}});
 server.listen(port,'127.0.0.1',()=>console.log(`Site Studio: http://127.0.0.1:${port}`));
 process.on('SIGINT',()=>server.close(()=>{DB.close();process.exit();}));

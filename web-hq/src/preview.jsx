@@ -1,3 +1,5 @@
+import {ModelInput} from './project-ml.jsx';
+import {attachedModel} from './ml-contract.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {Code2,LoaderCircle} from 'lucide-react';
 import {api,post} from './api-client.mjs';
@@ -16,7 +18,7 @@ class PreviewBoundary extends React.Component{
 }
 export function Preview(props){return <PreviewBoundary><IsolatedPreview {...props}/></PreviewBoundary>;}
 
-export function IsolatedPreview({source,css,kind,title='Your website preview',miniature=false,onError,onNavigate,refreshKey=0,projectId,captureRef}){
+export function IsolatedPreview({source,css,kind,title='Your website preview',miniature=false,onError,onNavigate,refreshKey=0,projectId,captureRef,published=false,savedRevision,reviewId,modelProjectId}){
  const [frameKey,setFrameKey]=useState(null),[fatal,setFatal]=useState(null),[phase,setPhase]=useState('preparing'),[records,setRecords]=useState([]),[capabilities,setCapabilities]=useState({}),[saveStatus,setSaveStatus]=useState(''),[retry,setRetry]=useState(0);
  const iframe=useRef(),channel=useRef(''),payload=useRef(),capturePending=useRef(null),ready=useRef(false),latest=useRef();latest.current={onError,onNavigate,projectId,source,css,kind};
  const record=item=>setRecords(previous=>addDiagnostic(previous,item));
@@ -89,8 +91,11 @@ export function IsolatedPreview({source,css,kind,title='Your website preview',mi
   });
   return()=>{captureRef.current=null;capturePending.current?.(null);capturePending.current=null;};
  },[captureRef,frameKey,fatal]);
+ const modelId=attachedModel(source);
+ const sendPrediction=value=>{if(iframe.current?.contentWindow&&ready.current)iframe.current.contentWindow.postMessage({studio:channel.current,type:'ml-prediction',value},'*');};
  const restart=()=>setRetry(value=>value+1);
  return <div className={`preview-surface runtime-preview ${miniature?'miniature':''}`}>
+  {!miniature&&(projectId||modelProjectId)&&modelId&&frameKey&&phase==='running'&&<ModelInput key={frameKey+':'+savedRevision+':'+modelId} projectId={projectId||modelProjectId} modelId={modelId} published={published} reviewId={reviewId} send={sendPrediction}/>}
   <div className="runtime-stage">{frameKey?<iframe key={frameKey} ref={iframe} title={title} sandbox={miniature?'allow-scripts':'allow-scripts allow-pointer-lock allow-downloads'} allow="fullscreen *" allowFullScreen src={withBase('/sandbox')+'#'+frameKey} loading={miniature?'lazy':'eager'} referrerPolicy="no-referrer"/>:fatal?<div className="preview-error"><Code2 size={24}/><strong>{fatal.category==='compile'?'There is a compilation error':'The preview could not start'}</strong><p>{fatal.message}</p><button className="button" onClick={restart}>Try preview again</button></div>:<div className="preview-wait"><LoaderCircle className="spin" size={22}/><span>Building the preview…</span></div>}</div>
   {fatal&&frameKey&&<div className="runtime-failure" role="alert"><strong>{fatal.category==='compile'?'The latest code could not compile.':'This preview needs attention.'}</strong><p>{fatal.message}</p><button type="button" className="button" onClick={restart}>Restart preview</button></div>}
   {!miniature&&saveStatus&&<div className="runtime-save-status" role="status">{saveStatus}</div>}

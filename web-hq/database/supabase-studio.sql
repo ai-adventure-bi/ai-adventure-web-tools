@@ -101,3 +101,104 @@ CREATE INDEX IF NOT EXISTS publish_review_queue ON studio.publish_reviews(status
 ALTER TABLE studio.publish_reviews ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON studio.publish_reviews FROM public,anon,authenticated;
 COMMIT;
+
+CREATE TABLE IF NOT EXISTS studio.studio_policy_history (
+  scope text NOT NULL,
+  class_id text REFERENCES studio.classes(id),
+  revision integer NOT NULL CHECK (revision > 0),
+  actor_id text NOT NULL,
+  created bigint NOT NULL,
+  settings text NOT NULL,
+  PRIMARY KEY (scope, revision)
+);
+ALTER TABLE studio.studio_policy_history ENABLE ROW LEVEL SECURITY;
+
+BEGIN;
+CREATE TABLE IF NOT EXISTS studio.topbot_designs (
+  id text NOT NULL,
+  owner_id text NOT NULL REFERENCES studio.users(id),
+  class_id text NOT NULL REFERENCES studio.classes(id),
+  title text NOT NULL,
+  filament text NOT NULL CHECK (filament IN ('pastel','vivid','white')),
+  recipe text NOT NULL,
+  created bigint NOT NULL,
+  PRIMARY KEY (owner_id, id)
+);
+CREATE INDEX IF NOT EXISTS topbot_designs_by_owner_class ON studio.topbot_designs(owner_id,class_id,created,id);
+ALTER TABLE studio.topbot_designs ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON studio.topbot_designs FROM public,anon,authenticated;
+COMMIT;
+
+BEGIN;
+ALTER TABLE studio.topbot_designs ADD COLUMN IF NOT EXISTS queued_at bigint;
+ALTER TABLE studio.topbot_designs ADD COLUMN IF NOT EXISTS printed_at bigint;
+ALTER TABLE studio.topbot_designs ADD COLUMN IF NOT EXISTS printed_by text;
+CREATE INDEX IF NOT EXISTS topbot_designs_by_class_queue ON studio.topbot_designs(class_id,queued_at,owner_id,id);
+COMMIT;
+
+BEGIN;
+CREATE TABLE IF NOT EXISTS studio.lab_account_projects (
+  owner_id text NOT NULL REFERENCES studio.users(id),
+  id text NOT NULL,
+  class_id text NOT NULL REFERENCES studio.classes(id),
+  title text NOT NULL,
+  packed text NOT NULL,
+  created bigint NOT NULL,
+  PRIMARY KEY (owner_id,id)
+);
+CREATE INDEX IF NOT EXISTS lab_account_projects_listing ON studio.lab_account_projects(owner_id,class_id,created,id);
+ALTER TABLE studio.lab_account_projects ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON studio.lab_account_projects FROM public,anon,authenticated;
+COMMIT;
+
+BEGIN;
+CREATE TABLE IF NOT EXISTS studio.lab_image_reviews (
+  id text PRIMARY KEY NOT NULL,
+  owner_id text NOT NULL REFERENCES studio.users(id),
+  class_id text NOT NULL REFERENCES studio.classes(id),
+  title text NOT NULL,
+  mime text NOT NULL,
+  data_url text NOT NULL,
+  status text NOT NULL CHECK (status IN ('pending','approved','rejected')),
+  created bigint NOT NULL,
+  reviewed_at bigint,
+  reviewed_by text REFERENCES studio.users(id)
+);
+CREATE INDEX IF NOT EXISTS lab_image_reviews_by_class ON studio.lab_image_reviews(class_id,created,id);
+CREATE INDEX IF NOT EXISTS lab_image_reviews_by_owner ON studio.lab_image_reviews(owner_id,class_id,created,id);
+ALTER TABLE studio.lab_image_reviews ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON studio.lab_image_reviews FROM public,anon,authenticated;
+COMMIT;
+
+BEGIN;
+CREATE TABLE IF NOT EXISTS studio.lab_generation_credits (
+  owner_id text NOT NULL REFERENCES studio.users(id),
+  class_id text NOT NULL REFERENCES studio.classes(id),
+  remaining integer NOT NULL CHECK (remaining>=0),
+  last_claim text,
+  updated_by text REFERENCES studio.users(id),
+  updated_at bigint,
+  PRIMARY KEY(owner_id,class_id)
+);
+CREATE TABLE IF NOT EXISTS studio.lab_generation_jobs (
+  image_id text PRIMARY KEY NOT NULL REFERENCES studio.lab_image_reviews(id),
+  owner_id text NOT NULL REFERENCES studio.users(id),
+  class_id text NOT NULL REFERENCES studio.classes(id),
+  claim text NOT NULL,
+  state text NOT NULL,
+  created bigint NOT NULL,
+  task_id text,
+  released_at bigint,
+  released_by text REFERENCES studio.users(id)
+);
+ALTER TABLE studio.lab_generation_credits ENABLE ROW LEVEL SECURITY;
+ALTER TABLE studio.lab_generation_jobs ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON studio.lab_generation_credits,studio.lab_generation_jobs FROM public,anon,authenticated;
+COMMIT;
+
+BEGIN;
+ALTER TABLE studio.lab_account_projects ADD COLUMN IF NOT EXISTS queued_at bigint;
+ALTER TABLE studio.lab_account_projects ADD COLUMN IF NOT EXISTS printed_at bigint;
+ALTER TABLE studio.lab_account_projects ADD COLUMN IF NOT EXISTS printed_by text REFERENCES studio.users(id);
+CREATE INDEX IF NOT EXISTS lab_account_projects_queue ON studio.lab_account_projects(class_id,queued_at,owner_id,id);
+COMMIT;

@@ -18,30 +18,33 @@ test('site history is bounded and a new edit after undo starts its own typing gr
  assert.equal(h.undo().source,'6');assert.equal(h.undo().source,'5');assert.equal(h.undo().source,'4');assert.equal(h.undo(),null);
  h.reset(start);h.record({source:'a'},{group:'source',time:10});h.record({source:'ab'},{group:'source',time:20});h.undo();h.record({source:'c'},{group:'source',time:30});assert.equal(h.flags().canRedo,false);assert.equal(h.undo().source,'0');
 });
-test('students opt their own websites in/out only when school sharing is enabled; teacher controls and approval still apply',async()=>{
+test('inter-school access is disabled even for previously shared websites; classroom approval remains',async()=>{
  const DB=localDatabase(),pw=await hashPassword('test-password'),cookies={};
  const call=async(path,who,data)=>{const response=await api(new Request('https://test/api'+path,{method:data?'POST':'GET',headers:{origin:'https://test','content-type':'application/json',...(cookies[who]?{cookie:cookies[who]}:{})},body:data?JSON.stringify(data):undefined}),{DB});return {status:response.status,data:await response.json(),cookie:response.headers.get('set-cookie')?.split(';')[0]};};
  try{
   for(const [id,role,cid]of [['a','student','oak'],['b','student','oak'],['visitor','student','pine'],['teacher','teacher',null]])DB.raw.prepare('INSERT INTO users(id,username,name,password,role,class_id,permanent_id,vault_id) VALUES(?,?,?,?,?,?,?,?)').run(id,id,id,pw,role,cid,id,id);
   for(const cid of ['oak','pine'])DB.raw.prepare('INSERT INTO classes(id,name,slug,teacher,created) VALUES(?,?,?,?,1)').run(cid,cid,cid,'teacher');
   for(const who of ['a','b','visitor','teacher'])cookies[who]=(await call('/login',null,{username:who,password:'test-password'})).cookie;
+  assert.equal((await call('/users/a/heyotto-check','teacher',{})).status,409);
+  assert.equal((await call('/users/a/heyotto-check','visitor',{})).status,403);
   const pid=(await call('/projects','a',{title:'Shared game',classId:'oak'})).data.id;
-  assert.equal((await call(`/projects/${pid}/sharing`,'a',{shared:true})).status,403);
+  assert.equal((await call(`/projects/${pid}/sharing`,'a',{shared:true})).status,404);
   await call('/classes/oak','teacher',{shared:true});
-  assert.equal((await call(`/projects/${pid}/sharing`,'b',{shared:true})).status,403);
-  assert.equal((await call(`/projects/${pid}/sharing`,'visitor',{shared:true})).status,404);
-  assert.equal((await call(`/projects/${pid}/sharing`,'a',{shared:'yes'})).status,400);
-  assert.equal((await call(`/projects/${pid}/sharing`,'a',{shared:true})).status,200);
-  assert.equal((await call('/classes/oak/sharing','teacher')).data.projects[0].share_external,1);
+  assert.equal(DB.raw.prepare("SELECT shared FROM classes WHERE id='oak'").get().shared,0);
+  assert.equal((await call('/classes/oak/sharing','teacher')).status,404);
+  assert.equal((await call('/community/oak','visitor')).status,404);
   const sent=await call(`/projects/${pid}/publish`,'a',{revision:0});assert.equal(sent.status,202);
-  assert.equal((await call('/community/oak','visitor')).data.projects.length,0);
   const review=(await call('/reviews/'+sent.data.reviewId,'teacher')).data;
   await call('/reviews/'+sent.data.reviewId+'/decision','teacher',{decision:'approve',confirmReview:true,mediaRevision:review.project.mediaRevision});
-  assert.equal((await call('/community/oak','visitor')).data.projects.length,1);
-  assert.equal((await call('/classes/oak/projects','a')).data.projects[0].share_external,1);
-  await call(`/projects/${pid}/sharing`,'a',{shared:false});assert.equal((await call('/community/oak','visitor')).data.projects.length,0);
-  await call('/classes/oak/sharing','teacher',{projectIds:[pid]});assert.equal((await call('/classes/oak/projects','a')).data.projects[0].share_external,1);
-  await call('/classes/oak','teacher',{shared:false});assert.equal((await call('/published/oak/shared-game','visitor')).status,404);
-  assert.equal((await call(`/projects/${pid}/sharing`,'a',{shared:true})).status,403);
+  DB.raw.prepare("UPDATE classes SET shared=1 WHERE id='oak'").run();
+  DB.raw.prepare("UPDATE projects SET share_external=1 WHERE id=?").run(pid);
+  assert.equal((await call('/community/oak','visitor')).status,404);
+  assert.equal((await call('/published/oak/shared-game','visitor')).status,404);
+  assert.equal((await call('/published/oak/shared-game','b')).status,200);
+  assert.equal((await call('/classes/oak/sharing','teacher',{projectIds:[pid]})).status,404);
+  DB.raw.prepare("INSERT INTO boards(project_id,enabled) VALUES(?,1)").run(pid);
+  assert.equal((await call('/leaderboards/'+pid,'visitor')).status,404);
+  assert.equal((await call('/leaderboards/'+pid,'b')).status,200);
+  assert.equal((await call('/leaderboards/'+pid,null)).status,401);
  }finally{DB.close();}
 });

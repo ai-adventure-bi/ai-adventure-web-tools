@@ -1,1 +1,16 @@
-export default function RadarMark(){return <span className="brand-mark radar-brand" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><circle cx="20" cy="20" r="16"/><circle cx="20" cy="20" r="9"/><path d="M20 3v8M20 29v8M3 20h8M29 20h8M20 20 31 9"/><path className="radar-trace" d="M5 23h7l3-7 4 13 4-18 4 12h8"/><circle cx="31" cy="9" r="2" className="radar-blip"/></svg></span>}
+export default function RadarMark(){
+ return <span className="brand-mark radar-brand" aria-hidden="true">
+  <svg viewBox="0 0 40 40" fill="none">
+   <circle cx="20" cy="20" r="9"/>
+   <path d="M20 4v7m0 18v7"/>
+   <path className="radar-trace" d="M4 21h8l3-7 4 14 4-17 4 10h9"/>
+  </svg>
+ </span>;
+}
+
+export function QuakeBrand(){
+ return <div className="quake-toolbar-brand">
+  <div className="brand"><RadarMark/><span>QUAKE QUEST</span></div>
+  <a className="quake-home-link" href="/"><span aria-hidden="true">←</span> Studio home</a>
+ </div>;
+}

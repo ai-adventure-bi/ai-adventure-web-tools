@@ -31,10 +31,14 @@ test('ownership, class access, publication snapshots, stale saves and restoratio
  assert.equal((await f.request(`/projects/${pid}/save`,{method:'POST',cookie:a,data:{...p,title:'Stale'}})).status,409);
  assert.equal((await f.request(`/projects/${pid}/publish`,{method:'POST',cookie:a,data:{revision:0}})).status,409);
  assert.equal((await f.request(`/projects/${pid}/publish`,{method:'POST',cookie:a,data:{revision:1}})).status,200);
+ assert.equal((await f.request('/my-projects',{cookie:a})).data.projects[0].has_draft_update,0);
  const publishedUrl=`/published/oak/${p.slug}`;
  assert.equal((await f.request(publishedUrl,{cookie:b})).data.site.title,'Version one');
  const draft=await f.request(`/projects/${pid}/save`,{method:'POST',cookie:a,data:{...saved.data.project,title:'Private draft two',source:starter('blank'),description:'Do not disclose'}});assert.equal(draft.status,200);
  assert.equal((await f.request(publishedUrl,{cookie:b})).data.site.title,'Version one');
+ assert.equal((await f.request('/my-projects',{cookie:a})).data.projects[0].has_draft_update,1);
+ assert.equal((await f.request('/drafts/'+pid,{cookie:a})).data.site.title,'Private draft two');
+ assert.equal((await f.request('/drafts/'+pid,{cookie:b})).status,404);
  const gallery=await f.request('/classes/oak/projects',{cookie:b});assert.equal(gallery.data.projects[0].title,'Version one');assert.ok(!JSON.stringify(gallery.data).includes('Do not disclose'));
  assert.equal((await f.request(publishedUrl,{cookie:c})).status,404);
  const history=(await f.request(`/projects/${pid}/versions`,{cookie:a})).data.versions;
@@ -93,4 +97,22 @@ test('the studio CSP stays strict and only the isolated preview permits code eva
  const {default:worker}=await import('../dist/server/index.js');
  const app=await worker.fetch(new Request(origin+'/'),{});const policy=app.headers.get('content-security-policy');assert.ok(!policy.includes('unsafe-eval'));assert.ok(!policy.includes("script-src 'self' 'unsafe-inline'"));
  const preview=await worker.fetch(new Request(origin+'/sandbox'),{});const sandbox=preview.headers.get('content-security-policy');assert.match(sandbox,/sandbox allow-scripts/);assert.ok(!sandbox.includes('allow-same-origin'));assert.match(sandbox,/connect-src 'none'/);assert.match(sandbox,/form-action 'none'/);
+});
+
+test('full-screen draft route is private and excludes trashed websites',async()=>{
+ const f=await fixture();
+ try{
+  const owner=await f.login('a'),classmate=await f.login('b');
+  const made=await f.request('/projects',{method:'POST',cookie:owner,data:{classId:'oak',title:'Private preview',template:'quiz'}});
+  assert.equal(made.status,200);
+  const path='/drafts/'+made.data.id;
+  const mine=await f.request(path,{cookie:owner});
+  assert.equal(mine.status,200);
+  assert.equal(mine.data.site.title,'Private preview');
+  assert.ok(mine.data.site.source);
+  assert.equal((await f.request(path,{cookie:classmate})).status,404);
+  assert.equal((await f.request(path)).status,401);
+  assert.equal((await f.request('/projects/'+made.data.id+'/trash',{method:'POST',cookie:owner,data:{trashed:true}})).status,200);
+  assert.equal((await f.request(path,{cookie:owner})).status,404);
+ }finally{f.DB.close();}
 });

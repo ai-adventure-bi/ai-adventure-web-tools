@@ -62,11 +62,11 @@ test('private lists, published source sharing, scoped staff inspection and recov
  const shared=await call('/published/oak/'+p.slug,cookies.b);assert.equal(shared.status,200);assert.equal(shared.data.site.source,p.source);assert.ok(!JSON.stringify(shared.data).includes('PRIVATE EDIT'));
  assert.equal((await call(`/projects/${pid}/inspect`,cookies.b)).status,403);
  assert.match((await call(`/projects/${pid}/inspect`,cookies.teacher)).data.site.source,/PRIVATE EDIT/);
- await call(`/projects/${pid}/leaderboard`,cookies.a,{enabled:true});assert.equal((await call('/leaderboards/'+pid)).status,200);
+ await call(`/projects/${pid}/leaderboard`,cookies.a,{enabled:true});assert.equal((await call('/leaderboards/'+pid,cookies.b)).status,200);
  assert.equal((await call(`/projects/${pid}/trash`,cookies.b,{trashed:true})).status,403);
  assert.equal((await call(`/projects/${pid}/trash`,cookies.a,{trashed:true})).status,200);
  assert.equal((await call('/published/oak/'+p.slug,cookies.b)).status,404);
- assert.equal((await call('/leaderboards/'+pid)).status,404);
+ assert.equal((await call('/leaderboards/'+pid,cookies.b)).status,404);
  assert.equal((await call('/classes/oak/projects',cookies.a)).data.projects.length,0);
  assert.equal((await call('/my-projects',cookies.a)).data.projects[0].trashed,1);
  assert.equal((await call('/users/a/projects',cookies.teacher)).data.projects[0].trashed,1);

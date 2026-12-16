@@ -3,7 +3,7 @@ import RewardCelebration,{type Reward} from './reward-celebration';
 import SessionRank from './session-rank';
 import {useHeyOtto,OttoConnection,ottoApi,type Prediction} from './heyotto';
 import OttoComparison from './otto-comparison';
-import RadarMark from './radar-mark';
+import {QuakeBrand} from './radar-mark';
 import {lazy,Suspense,useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {StationPhoto,EnvironmentCard,useStationEnvironments,type BgsStation} from './station-context';
 import InvestigationWaveform,{type View,type Tool} from './investigation-waveform';
@@ -14,6 +14,9 @@ const QuakeMap=lazy(()=>import('./quake-map'));
 type Case={id:string;date:string;magnitude:number|null;verified:boolean};
 type Station=BgsStation&{location:string;channel:string;rate:number;quality:number;method:string};
 type Manifest=Case&{duration:number;depth:number;stations:Station[];requested:number;rejected:{code:string;reason:string}[]};
+type Progress={account:string|null;score:number;solved:number;earned?:number};
+type Attempt={account:string;caseId:string;guess:Point;count:number};
+const progressUrl='/web-hq/api/studio/quake/progress';
 type Answer={place:string;time:string;lat:number;lon:number;depth:number;magnitude:number;link:string;arrivals:{code:string;p:number;uncertainty:number;method:string}[]};
 const colours=['#ff8067','#49d7bd','#f5c85d','#bc9cf4','#65b9ee','#f38fc0'];
 async function api<T>(url:string,options?:RequestInit):Promise<T>{const r=await fetch(url,options);let data;try{data=await r.json()}catch{throw Error('The waveform service is not running. Launch Quake Quest with Start Quake Quest.cmd.')}if(!r.ok)throw Error((data as {error?:string}).error||'Service unavailable');return data as T;}
@@ -23,7 +26,35 @@ export default function DetectiveGame({onMode}:{onMode:(mode:'maker'|'explorer')
  const [roundKey,setRoundKey]=useState(()=>crypto.randomUUID());const [submitted,setSubmitted]=useState(false);const [aiResult,setAiResult]=useState<Prediction|null>(null);const [aiMessage,setAiMessage]=useState('');const [aiAttempted,setAiAttempted]=useState(false);const [waitingAi,setWaitingAi]=useState(false);const skipAi=useRef(false);const activeRound=useRef(roundKey);activeRound.current=roundKey;
  const [story,setStory]=useState(false);const [reward,setReward]=useState<Reward|null>(null);const dismissReward=useCallback(()=>setReward(null),[]);
  const revealGuard=useRef(false);const result=useRef<HTMLDivElement>(null);const activeCase=useRef(caseId);activeCase.current=caseId;
- useEffect(()=>{try{localStorage.removeItem('quakeQuestScore');localStorage.removeItem('quakeQuestSolved')}catch{}},[]);
+ const [progress,setProgress]=useState<Progress|null>(null);
+ const [progressError,setProgressError]=useState('');
+ const [savingProgress,setSavingProgress]=useState(false);
+ const [unsaved,setUnsaved]=useState<Attempt[]>([]);
+ const [progressRetry,setProgressRetry]=useState(0);
+ useEffect(()=>{
+  let active=true;setProgressError('');
+  fetch(progressUrl,{cache:'no-store',signal:AbortSignal.timeout(10000)}).then(async response=>{
+   if(response.status===404||response.headers.get('content-type')?.includes('text/html'))return {account:null,score:0,solved:0};
+   if(!response.ok)throw Error('Saved progress could not load.');
+   return await response.json() as Progress;
+  }).then(data=>{if(active){setProgress(data);if(data.account)setScore(data.score);}})
+   .catch(()=>{if(active){setProgress({account:null,score:0,solved:0});setProgressError('Saved progress is unavailable. Reload it to play with your account.');}});
+  return()=>{active=false;};
+ },[progressRetry]);
+ async function saveAttempt(attempt:Attempt){
+  const saved=await api<Progress>(progressUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(attempt),signal:AbortSignal.timeout(40000)});
+  setProgress(saved);setScore(saved.score);
+  setUnsaved(previous=>previous.filter(item=>item.caseId!==attempt.caseId));
+  return saved;
+ }
+ async function retryProgress(){
+  if(savingProgress||revealing)return;
+  if(!unsaved.length){setProgress(null);setProgressRetry(n=>n+1);return;}
+  setSavingProgress(true);setProgressError('');
+  try{for(const attempt of unsaved)await saveAttempt(attempt);}
+  catch(e){setProgressError((e as Error).message);}
+  finally{setSavingProgress(false);}
+ }
  useEffect(()=>{if(caseId)return;let active=true;setLoading(true);setError('');api<Case[]>('/api/quake-quest/investigation/cases').then(d=>{if(active){const live=d.filter(c=>!c.verified);setCases(live);if(!live.length)throw Error('No recent earthquakes are available. Please retry shortly.');setCaseId(live[0].id)}}).catch(e=>{if(active){setError(e.message);setLoading(false)}});return()=>{active=false}},[caseId,retry]);
  useEffect(()=>{if(!caseId)return;let active=true;setLoading(true);setError('');api<Manifest>(`/api/quake-quest/investigation/manifest?case=${encodeURIComponent(caseId)}&count=${count}`).then(d=>{if(active){setManifest(d);setSelected(s=>d.stations.some(st=>st.code===s)?s:d.stations[0]?.code)}}).catch(e=>{if(active)setError(e.message)}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[caseId,count,retry]);
  const stations=manifest?.id===caseId?manifest.stations:[];const {environments,loading:envLoading}=useStationEnvironments(stations,1200);
@@ -36,11 +67,11 @@ export default function DetectiveGame({onMode}:{onMode:(mode:'maker'|'explorer')
  function choose(id:string){setRetry(n=>n+1);setRoundKey(crypto.randomUUID());setSubmitted(false);setAiResult(null);setAiMessage('');setAiAttempted(false);setWaitingAi(false);skipAi.current=false;setReward(null);setStory(false);setCaseId(id);setManifest(null);setPicks({});setGuess(null);setAnswer(null);setView({start:0,span:7200});setNotice('');setTool('highlight');setGain(1);setChooser(false);setEarned(0);revealGuard.current=false;setRevealing(false)}
  async function hint(){const id=caseId;try{const d=await api<View>(`/api/quake-quest/investigation/hint?case=${encodeURIComponent(id)}`);if(activeCase.current===id){move(d);setNotice('Search these two minutes. This is a broad clue, not a P or S pick.')}}catch(e){setNotice((e as Error).message)}}
  async function reveal(){
-  if(!guess||answer||revealGuard.current||loading)return;
+  if(!guess||answer||revealGuard.current||loading||!progress||savingProgress)return;
   revealGuard.current=true;setSubmitted(true);setRevealing(true);const id=caseId,key=roundKey;
   try{
    const participates=await otto.commit(guess,picks,count);if(activeRound.current!==key)return;
-   let d:Answer;
+   let d:Answer;let scoredGuess=guess;
    if(participates){
     setAiAttempted(true);setWaitingAi(true);
     for(;;){
@@ -48,19 +79,37 @@ export default function DetectiveGame({onMode}:{onMode:(mode:'maker'|'explorer')
      const reply=await ottoApi<(Answer&{waiting?:false;ai:Prediction|null;ai_message:string;submission:{guess:Point;picks:Record<string,Picks>;count:number}})|{waiting:true}>('reveal',{round:key,skip:skipAi.current});
      if(activeRound.current!==key)return;
      if(reply.waiting){await new Promise(r=>setTimeout(r,1500));continue}
-     d=reply;setGuess(reply.submission.guess);setPicks(reply.submission.picks);setAiResult(reply.ai);setAiMessage(reply.ai_message);break;
+     d=reply;scoredGuess=reply.submission.guess;setGuess(scoredGuess);setPicks(reply.submission.picks);setAiResult(reply.ai);setAiMessage(reply.ai_message);break;
     }
    }else{d=await api<Answer>('/api/quake-quest/investigation/reveal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case:id,count})});if(otto.round){setAiAttempted(true);setAiMessage(otto.round.message)}}
    if(activeRound.current!==key)return;
-   setAnswer(d);const points=awarded.has(id)?0:pointsFor(distanceKm(guess,d));setEarned(points);if(points>0)setReward({points,before:score,after:score+points,caseId:id});setScore(s=>s+points);setAwarded(s=>new Set([...s,id]));setTimeout(()=>result.current?.focus(),0);
+   setAnswer(d);
+   if(progress.account){
+    const attempt=unsaved.find(item=>item.caseId===id)||{account:progress.account,caseId:id,guess:scoredGuess,count};
+    setSavingProgress(true);setProgressError('');
+    try{
+     const saved=await saveAttempt(attempt);
+     const points=saved.earned??0;
+     if(activeRound.current===key){setEarned(points);if(points>0)setReward({points,before:saved.score-points,after:saved.score,caseId:id,saved:true});}
+    }catch(e){
+     setUnsaved(previous=>previous.some(item=>item.caseId===id)?previous:[...previous,attempt]);
+     setProgressError('Points could not save. '+(e as Error).message);
+    }finally{setSavingProgress(false);}
+   }else{
+    const points=awarded.has(id)?0:pointsFor(distanceKm(scoredGuess,d));
+    setEarned(points);if(points>0)setReward({points,before:score,after:score+points,caseId:id});
+    setScore(s=>s+points);setAwarded(s=>new Set([...s,id]));
+   }
+   setTimeout(()=>result.current?.focus(),0);
   }catch(e){if(activeRound.current===key){setNotice((e as Error).message);revealGuard.current=false}}
   finally{if(activeRound.current===key){setRevealing(false);setWaitingAi(false)}}
  }
- const canReveal=!!guess&&stations.length>=3&&!loading&&!error;
+ const canReveal=!!guess&&stations.length>=3&&!loading&&!error&&!!progress&&!savingProgress;
  return <main className="app-shell investigation-shell">
- <header className="topbar"><div className="brand"><RadarMark/><span>QUAKE QUEST</span></div><div className="invest-header-navigation"><div className="invest-case-selector"><button className="mission-pill" onClick={()=>setChooser(v=>!v)} aria-expanded={chooser}><span className="live-dot"/>LIVE BGS CASE <b>CHOOSE CASE ⌄</b></button>{chooser&&<div className="mission-chooser"><div><b>CHOOSE AN EARTHQUAKE</b><small>Recent BGS earthquakes. Times and locations stay hidden.</small></div>{cases.map(c=><button key={c.id} onClick={()=>choose(c.id)} className={caseId===c.id?'current':''}><span>{c.magnitude==null?'BGS':`M ${c.magnitude.toFixed(1)}`}</span><b>{dateOnly(c.date)}</b><small>Live · availability checked</small></button>)}</div>}</div><div className="mode-switch"><button className="active" aria-current="page">🔎 SOLVE A QUAKE</button><button onClick={()=>onMode('maker')}>⚡ MAKE A QUAKE</button><button onClick={()=>onMode('explorer')}>📡 EXPLORE STATIONS</button></div></div><button className="invest-help" aria-label="How to investigate" onClick={()=>setHelp(v=>!v)}>?</button><div className="score-and-rank"><SessionRank score={score}/><div className="session-score"><b>★ {score.toLocaleString()}</b><small>{awarded.size} solved · this session</small></div></div></header>
+ <header className="topbar"><QuakeBrand/><div className="invest-header-navigation"><div className="invest-case-selector"><button className="mission-pill" onClick={()=>setChooser(v=>!v)} aria-expanded={chooser}><span className="live-dot"/>LIVE BGS CASE <b>CHOOSE CASE ⌄</b></button>{chooser&&<div className="mission-chooser"><div><b>CHOOSE AN EARTHQUAKE</b><small>Recent BGS earthquakes. Times and locations stay hidden.</small></div>{cases.map(c=><button key={c.id} onClick={()=>choose(c.id)} className={caseId===c.id?'current':''}><span>{c.magnitude==null?'BGS':`M ${c.magnitude.toFixed(1)}`}</span><b>{dateOnly(c.date)}</b><small>Live · availability checked</small></button>)}</div>}</div><div className="mode-switch"><button className="active" aria-current="page">🔎 SOLVE A QUAKE</button><button onClick={()=>onMode('maker')}>⚡ MAKE A QUAKE</button><button onClick={()=>onMode('explorer')}>📡 EXPLORE STATIONS</button></div></div><button className="invest-help" aria-label="How to investigate" onClick={()=>setHelp(v=>!v)}>?</button><div className="score-and-rank"><SessionRank score={score} saved={!!progress?.account}/><div className="session-score"><b>★ {score.toLocaleString()}</b><small>{progress?.account?progress.solved:awarded.size} solved · {progress?.account?'saved to Studio':'this session'}</small></div></div></header>
 
- {help&&<div className="invest-help-card"><button aria-label="Close help" onClick={()=>setHelp(false)}>×</button><h2>Become a signal detective</h2><ol><li>Highlight a matching disturbance at three stations.</li><li>Zoom in. Mark P at the first change, then try S at the later wave.</li><li>Your P–S time difference draws a distance ring. Compare the rings and place a pin on the map.</li><li>Add up to six stations for more evidence, then reveal.</li></ol><p>Pinch to zoom; choose Pan to drag. All rows share one timeline. S can be hard to see: keep uncertain picks tentative. Points reset on refresh; each case earns points only once per session.</p></div>}
+ {(progressError||unsaved.length>0)&&<div className="invest-progress-notice" role="status"><p>{progressError||'Some points have yet to be saved.'}</p><button type="button" disabled={savingProgress||revealing} onClick={()=>void retryProgress()}>{unsaved.length?'Retry saving points':'Reload saved progress'}</button></div>}
+ {help&&<div className="invest-help-card"><button aria-label="Close help" onClick={()=>setHelp(false)}>×</button><h2>Become a signal detective</h2><ol><li>Highlight a matching disturbance at three stations.</li><li>Zoom in. Mark P at the first change, then try S at the later wave.</li><li>Your P–S time difference draws a distance ring. Compare the rings and place a pin on the map.</li><li>Add up to six stations for more evidence, then reveal.</li></ol><p>Pinch to zoom; choose Pan to drag. All rows share one timeline. S can be hard to see: keep uncertain picks tentative. Each case earns points once. Signed-in players keep their progress across sessions.</p></div>}
  <section className="game-layout"><aside className="clue-panel investigation-panel"><div className="invest-intro"><div className="eyebrow">SEISMIC INTELLIGENCE / FIELD DESK</div><h1>ASSIGNED MISSION:<br/><em>Locate the epicentre.</em></h1><p>Find the matching vibrations in each recording. Highlight the clue and zoom in, then place the P- and S-wave markers onto the waveform. The difference between them calculates the distance rings on the map. Use the rings to find the earthquake’s epicentre.</p><div className="invest-facts"><span>{dateOnly(manifest?.date||cases.find(c=>c.id===caseId)?.date||'BGS case')}</span><span>{manifest?.magnitude!=null?`M ${manifest.magnitude.toFixed(1)}`:'Earthquake'}</span><span>2-hour recording</span></div></div>
  <div className="invest-controls"><div className="station-count"><label>Investigate with <select aria-label="Number of stations" value={count} disabled={submitted||!!answer||revealing} onChange={e=>setCount(Number(e.target.value))}>{[3,4,5,6].map(n=><option key={n} value={n}>{n} stations</option>)}</select></label><button disabled={!caseId||loading} onClick={hint}>Search hint</button></div><small>Extra stations add evidence, not guaranteed accuracy.</small>
  <div className="invest-tools" role="group" aria-label="Waveform tools">{(['highlight','pan','p','s'] as Tool[]).map(t=><button key={t} className={`phase-tool-${t}`} aria-pressed={tool===t} onClick={()=>setTool(t)}>{t==='highlight'?'▧ Highlight':t==='pan'?'↔ Pan':`${t.toUpperCase()}-wave`}</button>)}</div>
@@ -80,6 +129,15 @@ export default function DetectiveGame({onMode}:{onMode:(mode:'maker'|'explorer')
  <details className="invest-science"><summary>How accurate are our rings?</summary><p>P travels at 6 km/s and S at 3.5 km/s in this simple model: distance = (S − P) ÷ (1/3.5 − 1/6). We draw this underground path length as a surface radius, ignoring depth and changing rock layers. Rings may not meet perfectly.</p><p>These are vertical recordings; S may be unclear. The biggest spike is not always S. Leave uncertain picks blank or test a tentative pick. HeyOtto, when connected, makes an independent interpretation; its picks are not reference answers.</p>{manifest?.rejected.length? <><b>Stations checked but omitted</b>{manifest.rejected.map(s=><p key={s.code}>{s.code}: {s.reason}</p>)}</>:null}</details>
  </aside><section className="map-stage investigation-map"><Suspense fallback={<div className="map-loading">Drawing station map…</div>}><QuakeMap stations={mapStations} nearestCodes={mapStations.map(s=>`${s.network}.${s.code}`)} showAll={false} selected={Math.max(0,stations.findIndex(s=>s.code===selected))} selectedCode={selected?`GB.${selected}`:undefined} onSelect={code=>{const short=code.split('.')[1];setSelected(short);document.querySelector(`[data-station="${short}"]`)?.scrollIntoView({behavior:'smooth',block:'nearest'})}} guess={guess} onGuess={p=>{if(!submitted&&!answer&&!revealing&&!revealGuard.current)setGuess(p)}} target={answer?{lat:answer.lat,lon:answer.lon}:{lat:0,lon:0}} revealed={!!answer} missionKey={caseId} clueRings={rings} investigation aiGuess={answer?aiResult?.location:undefined} comparison={!!answer&&aiAttempted}/></Suspense>
  <div className="map-caption"><span>⌁</span><div><b>{answer?'The earthquake revealed':rings.length?'Follow your distance rings':'Your wave analysis will draw distance rings.'}</b><small>{answer?answer.place:`${rings.length} of ${stations.length} stations have a P–S distance`}</small></div></div>
- <div className="invest-map-bottom">{answer?<div className="invest-result" ref={result} tabIndex={-1}><small>CASE REVEALED</small><div className="case-points-earned"><strong>+{earned.toLocaleString()}</strong><span>{earned?'POINTS EARNED THIS CASE':'ALREADY SCORED THIS SESSION'}</span></div><h2>{errorKm.toFixed(1)} km from the epicentre</h2><p><b>{answer.place}</b> · M {answer.magnitude} · {answer.depth} km deep</p><p>{new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'medium',timeZone:'UTC'}).format(new Date(answer.time))} UTC</p><p>BGS: {answer.lat.toFixed(3)}°, {answer.lon.toFixed(3)}° · Yours: {guess?.lat.toFixed(3)}°, {guess?.lon.toFixed(3)}°</p><>{aiAttempted&&guess&&<OttoComparison prediction={aiResult} message={aiMessage} guess={guess} actual={answer} onWindow={move}/>}</><details><summary>What did your evidence show?</summary><p>P order: {answer.arrivals.map(a=>a.code).join(' → ')}. Reference onsets are approximate; live candidates can be wrong. S picks are not scored.</p><p>Scientists compare several stations to separate local noise from earthquakes. Reliable P–S delays constrain the source. Our teaching windows run from P−1s to P+25s; overlap is not an exact event-duration score.</p>{answer.arrivals.map(ref=>{const p=picks[ref.code]||{};return <div className="arrival-feedback" key={ref.code}><b>{ref.code} · Reference P: {relativeTime(ref.p)} ± {ref.uncertainty}s</b><span>{ref.method} estimate. {p.p==null?'No P pick placed.':`Your P: ${Math.abs(p.p-ref.p).toFixed(1)}s from this estimate.`}</span><span>{overlap(p,ref.p)==null?'No highlight placed.':`${overlap(p,ref.p)}% overlap with the broad teaching window.`}</span></div>})}</details><button className="discover-earthquake" onClick={()=>setStory(true)}>Discover this earthquake →</button><a href={answer.link} target="_blank" rel="noreferrer">Official BGS event ↗</a><button onClick={()=>choose(cases[(cases.findIndex(c=>c.id===caseId)+1)%cases.length].id)}>Next case →</button></div>:<div className="invest-submit"><p>{guess?`Your pin: ${guess.lat.toFixed(3)}°, ${guess.lon.toFixed(3)}°`:'Tap the map where your rings meet.'}</p><button disabled={!canReveal||revealing} onClick={reveal}>{revealing?(waitingAi?'Answer locked · waiting for HeyOtto…':'Locking your answer…'):submitted?'Retry reveal · answer locked':'Lock answer & reveal earthquake →'}</button>{waitingAi&&<button onClick={()=>{skipAi.current=true}}>Proceed without HeyOtto’s result</button>}<details><summary>Place pin with coordinates</summary><label>Latitude <input aria-label="Guess latitude" type="number" value={pinLat} onChange={e=>setPinLat(e.target.value)}/></label><label>Longitude <input aria-label="Guess longitude" type="number" value={pinLon} onChange={e=>setPinLon(e.target.value)}/></label><button disabled={submitted||revealing} onClick={()=>{if(submitted||revealGuard.current)return;const lat=Number(pinLat),lon=Number(pinLon);if(pinLat&&pinLon&&Math.abs(lat)<=90&&Math.abs(lon)<=180)setGuess({lat,lon})}}>Place pin</button></details></div>}</div>
+ <div className="invest-map-bottom">{answer?<div className="invest-result" ref={result} tabIndex={-1}><div className="result-heading"><span>CASE REVEALED</span><span className="case-points-earned result-points">{earned?`+${earned.toLocaleString()} points`:savingProgress?'Saving points…':unsaved.some(attempt=>attempt.caseId===caseId)?'Points waiting to save':'0 points earned'}</span></div>
+ <h2>Your guess was {errorKm.toFixed(1)} km away</h2>
+ <p className="result-place"><b>{answer.place}</b> · Magnitude {answer.magnitude} · {answer.depth} km deep</p>
+ <details><summary>Earthquake details</summary>
+ <p>{new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'medium',timeZone:'UTC'}).format(new Date(answer.time))} UTC</p>
+ <p>Epicentre: {answer.lat.toFixed(3)}°, {answer.lon.toFixed(3)}°</p>
+ <p>Your pin: {guess?.lat.toFixed(3)}°, {guess?.lon.toFixed(3)}°</p>
+ <a href={answer.link} target="_blank" rel="noreferrer">Official BGS event ↗</a></details>
+ {aiAttempted&&guess&&<details><summary>Compare with HeyOtto</summary><OttoComparison prediction={aiResult} message={aiMessage} guess={guess} actual={answer} onWindow={move}/></details>}
+ <details><summary>What did your evidence show?</summary><p>P order: {answer.arrivals.map(a=>a.code).join(' → ')}. Reference onsets are approximate; live candidates can be wrong. S picks are not scored.</p><p>Scientists compare several stations to separate local noise from earthquakes. Reliable P–S delays constrain the source. Our teaching windows run from P−1s to P+25s; overlap is not an exact event-duration score.</p>{answer.arrivals.map(ref=>{const p=picks[ref.code]||{};return <div className="arrival-feedback" key={ref.code}><b>{ref.code} · Reference P: {relativeTime(ref.p)} ± {ref.uncertainty}s</b><span>{ref.method} estimate. {p.p==null?'No P pick placed.':`Your P: ${Math.abs(p.p-ref.p).toFixed(1)}s from this estimate.`}</span><span>{overlap(p,ref.p)==null?'No highlight placed.':`${overlap(p,ref.p)}% overlap with the broad teaching window.`}</span></div>})}</details><button className="discover-earthquake" onClick={()=>setStory(true)}>Discover this earthquake →</button><button onClick={()=>choose(cases[(cases.findIndex(c=>c.id===caseId)+1)%cases.length].id)}>Next case →</button></div>:<div className="invest-submit"><p>{guess?`Your pin: ${guess.lat.toFixed(3)}°, ${guess.lon.toFixed(3)}°`:'Tap the map where your rings meet.'}</p><button disabled={!canReveal||revealing} onClick={reveal}>{revealing?(waitingAi?'Answer locked · waiting for HeyOtto…':'Locking your answer…'):submitted?'Retry reveal · answer locked':'Lock answer & reveal earthquake →'}</button>{waitingAi&&<button onClick={()=>{skipAi.current=true}}>Proceed without HeyOtto’s result</button>}<details><summary>Place pin with coordinates</summary><label>Latitude <input aria-label="Guess latitude" type="number" value={pinLat} onChange={e=>setPinLat(e.target.value)}/></label><label>Longitude <input aria-label="Guess longitude" type="number" value={pinLon} onChange={e=>setPinLon(e.target.value)}/></label><button disabled={submitted||revealing} onClick={()=>{if(submitted||revealGuard.current)return;const lat=Number(pinLat),lon=Number(pinLon);if(pinLat&&pinLon&&Math.abs(lat)<=90&&Math.abs(lon)<=180)setGuess({lat,lon})}}>Place pin</button></details></div>}</div>
  </section></section><OttoConnection open={otto.open} connected={otto.connected} onClose={()=>otto.setOpen(false)} onConnected={otto.onConnected} onDisconnect={otto.disconnect}/>{reward&&<RewardCelebration key={reward.caseId} reward={reward} onDismiss={dismissReward}/>} {story&&answer&&<EarthquakeStory answer={answer} onClose={()=>setStory(false)} onNext={()=>choose(cases[(cases.findIndex(c=>c.id===caseId)+1)%cases.length].id)}/>}</main>;
 }

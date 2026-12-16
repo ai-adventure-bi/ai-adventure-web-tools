@@ -18,6 +18,7 @@ export default async function handler(req,res) {
   try {
     const input = await readBody(req);
     const publicAction = ['submitTop','loadTop'].includes(input.action);
+    if (publicAction && process.env.WEB_HQ_TOPBOT_ACCOUNTS === '1') throw new HttpError(410,'Sign in to Web HQ to use account-based TopBot saving.');
     if (!publicAction) requireAdmin(req);
     let result;
     switch(input.action) {

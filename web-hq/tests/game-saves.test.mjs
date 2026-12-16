@@ -28,7 +28,7 @@ test('private progress is isolated by authenticated player and game, persists ac
   DB.raw.prepare('UPDATE classes SET shared=1 WHERE id=?').run('oak');
   assert.equal((await call(endpoint,visitor)).status,404); // sharing must be explicit
   DB.raw.prepare('UPDATE projects SET share_external=1 WHERE id=?').run(pid);
-  assert.equal((await call(endpoint,visitor,{data:{coins:7},revision:0})).status,200);
+  assert.equal((await call(endpoint,visitor,{data:{coins:7},revision:0})).status,404);
   assert.equal((await call(endpoint,a,{data:{coins:21},revision:1})).data.revision,2);
   assert.equal((await call(endpoint,a,{data:{coins:22},revision:1})).status,409);
   assert.equal((await call(endpoint,a,{data:{large:'x'.repeat(131072)},revision:2})).status,413);

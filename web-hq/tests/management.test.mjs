@@ -39,6 +39,55 @@ test('students change only their display name and own password; staff accept sho
  }finally{f.DB.close();}
 });
 
+test('teachers can provision a classroom batch atomically and recover from a key-store failure',async()=>{
+ const f=await fixture();
+ try{
+  const teacher=await f.login('teacher'),pupil=await f.login('pupil');
+  const body={prefix:'Thomas',count:3,start:1,password:'batch-password'};
+  assert.equal((await f.request('/classes/pine/student-batch',teacher,body)).status,404);
+  assert.equal((await f.request('/classes/oak/student-batch',pupil,body)).status,403);
+  assert.equal((await f.request('/classes/oak/student-batch',teacher,{...body,start:2,count:1})).status,200);
+  assert.equal((await f.request('/classes/oak/student-batch',teacher,body)).status,409);
+  const created=await f.request('/classes/oak/student-batch',teacher,{...body,start:3});
+  assert.deepEqual(created.body,{created:3});
+  const rows=(await f.request('/classes/oak/roster',teacher)).body.users;
+  assert.deepEqual(rows.map(u=>u.username).filter(name=>name.startsWith('thomas')),['thomas2','thomas3','thomas4','thomas5']);
+  assert.equal((await f.request('/login',null,{username:'thomas4',password:'batch-password'})).status,200);
+  const single=await f.request('/classes/oak/students',teacher,{name:'New student',permanentId:'NEW-ONE',password:'test-password',key:'fixture-key'});
+  assert.equal(single.status,200);assert.equal(single.body.keySaved,false);
+  assert.equal((await f.request('/login',null,{username:'NEW-ONE',password:'test-password'})).status,200);
+ }finally{f.DB.close();}
+});
+
+test('Quake Quest verifies and saves each case once per account',async()=>{
+ const f=await fixture();
+ const original=globalThis.fetch;
+ try{
+  const a=await f.login('pupil'),b=await f.login('visitor');
+  const quake=async(cookie,input)=>{
+   const response=await api(new Request('https://test/api/studio/quake/progress',{
+    method:input?'POST':'GET',headers:{origin:'https://test','content-type':'application/json',...(cookie?{cookie}:{})},
+    body:input?JSON.stringify(input):undefined
+   }),{DB:f.DB,QUAKE_BACKEND_URL:'https://quake.test',QUAKE_PROXY_TOKEN:'fixture'});
+   return {status:response.status,body:await response.json()};
+  };
+  globalThis.fetch=async url=>{
+   assert.equal(new URL(url).pathname,'/api/quake-quest/investigation/reveal');
+   return Response.json({id:'case-one',lat:54,lon:-2,arrivals:[1,2,3]});
+  };
+  assert.equal((await quake(null)).body.account,null);
+  const attempt={account:'pupil',caseId:'case-one',guess:{lat:54,lon:-2},count:3};
+  assert.equal((await quake(b,attempt)).status,409);
+  assert.equal((await quake(a,{...attempt,caseId:'other-case'})).status,502);
+  assert.deepEqual((await quake(a,attempt)).body,{account:'pupil',score:1000,solved:1,earned:1000});
+  assert.equal((await quake(a,attempt)).body.earned,0);
+  assert.equal((await quake(await f.login('pupil'))).body.score,1000);
+  assert.equal((await quake(b)).body.score,0);
+  const second=await quake(b,{...attempt,account:'visitor',guess:{lat:-54,lon:2}});
+  assert.equal(second.body.score,0);assert.equal(second.body.solved,1);
+ }finally{globalThis.fetch=original;f.DB.close();}
+});
+
 async function fixture(){
  const DB=localDatabase(),pw=await hashPassword('testing-password');
  for(const [id,role,cid]of [['admin','admin',null],['teacher','teacher',null],['foreign','teacher',null],['pupil','student','oak'],['visitor','student','pine']])DB.raw.prepare('INSERT INTO users(id,username,name,password,role,class_id,permanent_id,vault_id) VALUES(?,?,?,?,?,?,?,?)').run(id,id,id,pw,role,cid,'permanent:'+id,'vault:'+id);
@@ -55,9 +104,23 @@ test('published gallery thumbnails persist with their snapshot and reject active
   assert.equal((await f.request(`/projects/${id}/publish`,cookie,{revision:0,thumbnail:'data:image/svg+xml,<svg/>'})).status,400);
   assert.equal((await f.request(`/projects/${id}/publish`,cookie,{revision:0,thumbnail})).status,200);
   assert.equal((await f.request('/classes/oak/projects',cookie)).body.projects[0].has_thumbnail,1);
+  const creations=await f.request('/studio/creations/webhq',cookie);
+  assert.equal(creations.body.items.length,1);
+  assert.deepEqual(Object.keys(creations.body.items[0]).sort(),['id','title']);
+  const previewUrl=`https://test/api/studio/creations/webhq/${id}`;
+  const readonly=await api(new Request(previewUrl,{headers:{cookie}}),{DB:f.DB});
+  assert.equal(readonly.headers.get('content-type'),'image/jpeg');
+  const other=await f.login('visitor');
+  const denied=await api(new Request(previewUrl,{headers:{cookie:other}}),{DB:f.DB});
+  assert.equal(denied.status,404);
   const published=f.DB.raw.prepare('SELECT published_id FROM projects WHERE id=?').get(id);const image=await api(new Request(`https://test/api/thumbnails/${id}/${published.published_id}`,{headers:{cookie}}),{DB:f.DB});assert.equal(image.status,200);assert.equal(image.headers.get('content-type'),'image/jpeg');
   const project=(await f.request('/projects/'+id,cookie)).body.project;
-  await f.request(`/projects/${id}/save`,cookie,{...project,title:'Private draft'});
+  const draftImage='data:image/jpeg;base64,/9j/2QA=';
+  assert.equal((await f.request(`/projects/${id}/save`,cookie,{...project,title:'Private draft',thumbnail:draftImage})).status,200);
+  const draftPreview=await api(new Request(previewUrl,{headers:{cookie}}),{DB:f.DB});
+  assert.deepEqual(Buffer.from(await draftPreview.arrayBuffer()),Buffer.from(draftImage.split(',')[1],'base64'));
+  const versions=await f.request(`/projects/${id}/versions`,cookie);
+  assert.ok(versions.body.versions.every(version=>!version.id.startsWith('draft-preview:')));
   const gallery=(await f.request('/classes/oak/projects',cookie)).body.projects[0];assert.equal(gallery.title,'Thumbnail example');assert.equal(gallery.has_thumbnail,1);assert.equal(gallery.thumbnail,undefined);
  }finally{f.DB.close();}
 });
@@ -126,37 +189,29 @@ test('school community shares published snapshots but no drafts, roster or unuse
  await f.request(`/projects/${pid}/save`,p,{...project,title:'PRIVATE DRAFT'});
  assert.equal((await f.request('/community/oak',v)).status,404);
  await f.request('/classes/oak',t,{name:'Oak School',shared:true});
- assert.equal((await f.request('/community/oak',v)).body.projects.length,0);
- assert.equal((await f.request('/community',v)).body.schools[0].count,0);
+ assert.equal((await f.request('/community/oak',v)).status,404);
+ assert.equal((await f.request('/community',v)).status,404);
+ assert.equal((await f.request('/classes/oak/sharing',t,{projectIds:[pid]})).status,404);
+ f.DB.raw.prepare("UPDATE classes SET shared=1 WHERE id='oak'").run();
+ f.DB.raw.prepare("UPDATE projects SET share_external=1 WHERE id=?").run(pid);
  assert.equal((await f.request(`/published/oak/${project.slug}`,v)).status,404);
  assert.equal((await f.request(`/published/oak/${project.slug}`,p)).status,200);
- assert.equal((await f.request('/classes/oak/sharing',p)).status,403);
- assert.equal((await f.request('/classes/oak/sharing',v,{projectIds:[pid]})).status,403);
- const foreign=await f.login('foreign');
- assert.equal((await f.request('/classes/oak/sharing',foreign,{projectIds:[pid]})).status,404);
- assert.equal((await f.request('/classes/oak/sharing',t,{projectIds:['foreign-site']})).status,400);
- assert.equal((await f.request('/classes/oak/sharing',t,{projectIds:[pid]})).status,200);
- assert.equal((await f.request('/community',v)).body.schools[0].id,'oak');
- assert.equal((await f.request('/community',p)).body.schools.some(s=>s.id==='oak'),false);
- assert.equal((await f.request('/classes/pine',t,{name:'Not mine',shared:true})).status,404);
- const community=await f.request('/community/oak',v);assert.equal(community.status,200);assert.equal(community.body.projects[0].title,'Original');assert.ok(!JSON.stringify(community.body).includes('PRIVATE'));
- assert.equal((await f.request(`/published/oak/${project.slug}`,v)).status,200);
  assert.equal((await f.request('/classes/oak/roster',v)).status,404);
  assert.equal((await f.request('/projects/'+pid,v)).status,404);
  f.DB.raw.prepare('INSERT INTO media(id,project_id,name,mime,size,data_url,created) VALUES(?,?,?,?,?,?,?)').run('unused',pid,'unused.png','image/png',3,'data:image/png;base64,AAAA',1);
  assert.equal((await f.request('/media/unused',v)).status,404);
  f.DB.raw.prepare('INSERT INTO media(id,project_id,name,mime,size,data_url,created) VALUES(?,?,?,?,?,?,?)').run('used',pid,'used.png','image/png',3,'data:image/png;base64,AAAA',1);
  f.DB.raw.prepare("UPDATE versions SET source=source||' studio-media:used' WHERE id=(SELECT published_id FROM projects WHERE id=?)").run(pid);
- assert.equal((await f.request('/media/used',v)).status,200);
+ assert.equal((await f.request('/media/used',v)).status,404);
  f.DB.raw.prepare('UPDATE versions SET thumbnail=? WHERE id=(SELECT published_id FROM projects WHERE id=?)').run('data:image/jpeg;base64,AAAA',pid);
  const version=f.DB.raw.prepare('SELECT published_id FROM projects WHERE id=?').get(pid).published_id;
- const thumbnail=await api(new Request(`https://studio.test/api/thumbnails/${pid}/${version}`,{headers:{cookie:v}}),{DB:f.DB});assert.equal(thumbnail.status,200);
+ const thumbnail=await api(new Request(`https://studio.test/api/thumbnails/${pid}/${version}`,{headers:{cookie:v}}),{DB:f.DB});assert.equal(thumbnail.status,404);
  await f.request(`/projects/${pid}/address`,p,{slug:'renamed-site'});
- assert.equal((await f.request('/resolve-link?href=/c/oak/'+project.slug,v)).status,200);
+ assert.equal((await f.request('/resolve-link?href=/c/oak/'+project.slug,v)).status,404);
  await f.request('/classes/oak/sharing',t,{projectIds:[]});
  assert.equal((await f.request('/media/used',v)).status,404);
- assert.equal((await f.request('/community/oak',v)).body.projects.length,0);
- assert.equal((await f.request('/community',v)).body.schools[0].count,0);
+ assert.equal((await f.request('/community/oak',v)).status,404);
+ assert.equal((await f.request('/community',v)).status,404);
  assert.equal((await f.request('/resolve-link?href=/c/oak/'+project.slug,v)).status,404);
  assert.equal((await f.request('/published/oak/renamed-site',v)).status,404);
  assert.equal((await f.request('/link-map',v)).body.links['/c/oak/'+project.slug],undefined);
@@ -166,7 +221,7 @@ test('school community shares published snapshots but no drafts, roster or unuse
  await f.request('/classes/oak',t,{name:'Oak School',shared:false});
  assert.equal((await f.request(`/published/oak/${project.slug}`,v)).status,404);
  await f.request('/classes/oak',t,{shared:true});
- assert.equal((await f.request('/published/oak/renamed-site',v)).status,200);
+ assert.equal((await f.request('/published/oak/renamed-site',v)).status,404);
  await f.request(`/projects/${pid}/trash`,p,{trashed:true});
  assert.equal(f.DB.raw.prepare('SELECT share_external FROM projects WHERE id=?').get(pid).share_external,0);
  }finally{f.DB.close();}
