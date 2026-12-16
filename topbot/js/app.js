@@ -1,3 +1,4 @@
+import {renderModelThumbnail} from '/studio-collections.js';
 import {requireStudioLogin,studioUser} from '/studio-login.js';
 import {mountAccountSaves} from './account-saves.js';
 import {sharedRequest,allRecords,hasAdminSession,rememberAdminSession,forgetAdminSession} from './shared-storage.js';
@@ -286,7 +287,7 @@ function filamentFilenameLabel(filament) {
   return 'White';
 }
 
-function buildSavedTopExportGeometry(recipe) {
+function buildSavedTopExportGeometry(recipe,printOrientation=true) {
   const validated = validate(
     JSON.parse(JSON.stringify(recipe))
   );
@@ -321,7 +322,7 @@ function buildSavedTopExportGeometry(recipe) {
    * Newer design-based geometry is rotated to Z-up and moved
    * so its lowest point sits exactly on the build plane.
    */
-  if (validated.design) {
+  if (validated.design && printOrientation) {
     geometry.computeBoundingBox();
 
     const minY = geometry.boundingBox.min.y;
@@ -2144,6 +2145,11 @@ randomiseStartupTop();
 studio.sync();
 
 void mountAccountSaves({
+  previewDesign: design => {
+    const geometry=buildSavedTopExportGeometry(design.recipe,false);
+    const mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:design.recipe.color||'#8e6df2',roughness:.62}));
+    return renderModelThumbnail(THREE,[mesh]);
+  },
   downloadPrintJob: job => downloadTopRecipeStl({
     recipe:job.recipe, filament:job.filament, studentName:job.student_name, topCode:job.id.slice(0,8)
   }, {schoolName:job.class_name}),

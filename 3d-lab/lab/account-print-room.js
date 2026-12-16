@@ -27,6 +27,7 @@ export async function mountWorkshopPrintRoom({request,download}) {
     const heading = document.createElement('strong');
     heading.textContent = job.title+' · '+job.student_name+' ';
     const status = document.createElement('span');
+    status.className='studio-job-state';
     const stl = document.createElement('button');
     const toggle = document.createElement('button');
     stl.type = toggle.type = 'button';
@@ -78,7 +79,7 @@ export async function mountWorkshopPrintRoom({request,download}) {
     if (!list.children.length) notice.textContent = 'No Workshop print requests for this classroom.';
   }
 
-  panel.hidden = false;
+  panel.hidden = !panel.closest('dialog');
   classroom.onchange = () => run(load);
   panel.querySelector('[data-refresh-print]').onclick = () => run(load);
   more.onclick = () => run(() => load(nextOffset));

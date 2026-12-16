@@ -13,7 +13,7 @@
   <title>TopBot</title>
 
   <link rel="stylesheet" href="css/topbot.css" />
-</head>
+<link rel="stylesheet" href="/studio-collections.css"></head>
 
 <body>
 
@@ -459,9 +459,9 @@
           </div>
 
 
-          <section id="topbotAccountPrintRoom" hidden>
+          <section id="topbotAccountPrintRoom" class="studio-staff-panel" hidden>
             <fieldset>
-              <legend>Account print requests</legend>
+
               <label>Classroom <select></select></label>
               <button type="button" data-refresh-jobs>Refresh queue</button>
               <ul data-jobs></ul>
@@ -469,19 +469,12 @@
             </fieldset>
             <p role="status"></p>
           </section>
-          <section id="topbotAccountSaves" hidden>
-            <a href="/">Sign in to Studio</a>
-            <button type="button" data-refresh>Refresh my account</button>
-            <fieldset class="top-save-grid" hidden>
-              <label>Design name <input maxlength="60" autocomplete="off"></label>
-              <button class="primary" type="button" data-save>Save a copy</button>
-              <label>My saved tops <select></select></label>
-              <button type="button" data-open>Open saved top</button>
-              <button type="button" data-print>Send saved top to print</button>
-              <button type="button" data-more hidden>Show more tops</button>
-            </fieldset>
+          <section id="topbotAccountSaves" class="studio-project-bar" hidden>
+            <label>Design name <input maxlength="60" autocomplete="off"></label>
+            <div class="studio-project-actions"><button type="button" data-open>Open</button><button class="primary" type="button" data-save>Save</button></div>
             <p role="status"></p>
           </section>
+          <button id="topbotSendPrint" class="studio-print-action" type="button" hidden>Send to print</button>
           <div
             class="top-save-message"
             id="topSaveMessage"

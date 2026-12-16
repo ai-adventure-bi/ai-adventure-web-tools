@@ -41,6 +41,11 @@ export async function studioTopbot({req, url, match, env, user, db, json, fail, 
   } catch {
     fail(400, 'This design recipe is invalid.');
   }
+  if(input.replace===true){
+    const updated=await query('UPDATE topbot_designs SET title=?,filament=?,recipe=? WHERE id=? AND owner_id=? AND class_id=? AND queued_at IS NULL AND printed_at IS NULL',title,input.filament,recipe,input.id,user.id,user.class_id).run();
+    if(!updated.meta.changes)fail(409,'Open the latest saved top before editing this print submission.');
+    return json({id:input.id,title});
+  }
   await query(
     'INSERT INTO topbot_designs(id,owner_id,class_id,title,filament,recipe,created) VALUES(?,?,?,?,?,?,?) ON CONFLICT(owner_id,id) DO NOTHING',
     input.id, user.id, user.class_id, title, input.filament, recipe, Date.now()).run();

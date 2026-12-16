@@ -42,6 +42,11 @@ export async function studioLab({req,url,match,env,user,db,json,fail,body,limit}
   if (typeof env.validateLabProject !== 'function') fail(503,'Workshop account saving is unavailable.');
   try { env.validateLabProject(input.packed); }
   catch (error) { fail(400,error.message); }
+  if(input.replace===true){
+    const updated=await query('UPDATE lab_account_projects SET title=?,packed=? WHERE owner_id=? AND class_id=? AND id=? AND queued_at IS NULL AND printed_at IS NULL',title,input.packed,user.id,user.class_id,input.id).run();
+    if(!updated.meta.changes)fail(409,'Open the latest saved model before editing this print submission.');
+    return json({id:input.id,title});
+  }
   await query(`INSERT INTO lab_account_projects(owner_id,id,class_id,title,packed,created)
     VALUES(?,?,?,?,?,?) ON CONFLICT(owner_id,id) DO NOTHING`,user.id,input.id,user.class_id,title,input.packed,Date.now()).run();
   const saved = await query('SELECT id,title,packed FROM lab_account_projects WHERE owner_id=? AND class_id=? AND id=?',

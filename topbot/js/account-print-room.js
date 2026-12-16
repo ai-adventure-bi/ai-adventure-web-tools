@@ -20,6 +20,7 @@ export function mountAccountPrintRoom({panel, request, download}) {
     const row = document.createElement('li');
     const label = document.createElement('span');
     const state = document.createElement('strong');
+    state.className='studio-job-state';
     const getFile = document.createElement('button');
     const toggle = document.createElement('button');
     const filament = {pastel:'Glow-in-the-dark rainbow',vivid:'Vivid rainbow',white:'White'};

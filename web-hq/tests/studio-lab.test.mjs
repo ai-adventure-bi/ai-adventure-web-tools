@@ -51,6 +51,7 @@ test('Workshop account copies are private, validated and scoped by classroom', a
   assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(await response.arrayBuffer()))),project);
   assert.equal((await call(path+'/'+input.id,'c')).status,404);
   assert.equal((await call(path+'/'+input.id,'b')).status,404);
+  assert.equal((await call(path,'a',{...input,replace:true,title:'Updated in place'})).status,200);
   const queue = path+'/print-room?class=oak';
   const item = queue+'&id='+input.id+'&owner=a';
   assert.deepEqual((await (await call(queue,'staff')).json()).jobs,[]);
@@ -65,6 +66,7 @@ test('Workshop account copies are private, validated and scoped by classroom', a
   assert.equal((await call(path+'/print','a',{id:disconnected.id})).status,409);
   assert.equal((await (await call(path+'/print','a',{id:input.id})).json()).status,'waiting');
   assert.equal((await (await call(path+'/print','a',{id:input.id})).json()).status,'waiting');
+  assert.equal((await call(path,'a',{...input,replace:true,title:'Do not change the queued model'})).status,409);
   const listings = (await (await call(queue,'staff')).json()).jobs;
   assert.equal(listings.length,1);
   assert.equal(listings[0].student_name,'a');

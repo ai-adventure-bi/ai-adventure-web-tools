@@ -1,3 +1,4 @@
+import {openStaffWindow} from '/studio-collections.js';
 const studioApi = '/web-hq/api';
 const endpoint = studioApi+'/studio/lab3d/images';
 const labels = {pending:'Awaiting review',approved:'Approved',rejected:'Rejected'};
@@ -36,11 +37,9 @@ export async function mountAccountImageReview({openGenerated}={}) {
   const controls = panel.querySelector('fieldset');
   const creditPanel = panel.querySelector('[data-generation-credits]');
   const balance = creditPanel.querySelector('[data-credit-balance]');
-  const studentPicker = creditPanel.querySelector('select');
-  const creditInput = creditPanel.querySelector('input');
-  const setCredits = creditPanel.querySelector('[data-set-credits]');
-  let generationEnabled = false;
-  let students = [];
+  const roster=creditPanel.querySelector('[data-credit-roster]');
+  const teacherButton=document.getElementById('teacherReview');
+  let generationEnabled=false;
   let student = false;
   let busy = false;
   let nextOffset = null;
@@ -65,26 +64,28 @@ export async function mountAccountImageReview({openGenerated}={}) {
       balance.textContent = 'Generation credits available: '+credits.remaining;
       return;
     }
-    students = credits.students;
-    const selected = studentPicker.value;
-    studentPicker.replaceChildren(...students.map(person => new Option(person.name,person.id)));
-    if (students.some(person => person.id === selected)) studentPicker.value = selected;
-    setCredits.disabled = !students.length;
-    syncCreditInput();
+    const heading=document.createElement('h3');heading.textContent='Generation credits';
+    const rows=document.createElement('ul');rows.className='studio-credit-list';
+    for(const person of credits.students){
+      const row=document.createElement('li'),name=document.createElement('strong');
+      name.textContent=person.name;
+      const label=document.createElement('label');label.textContent='Credits';
+      const input=document.createElement('input');
+      input.type='number';input.min='0';input.max='100';input.step='1';input.required=true;input.value=person.remaining;
+      input.setAttribute('aria-label','Credits for '+person.name);label.append(input);
+      const save=document.createElement('button');save.type='button';save.textContent='Save';save.disabled=true;
+      input.oninput=()=>{save.disabled=!input.checkValidity()||Number(input.value)===person.remaining;};
+      save.onclick=()=>run(async()=>{
+        if(!input.checkValidity())throw Error('Enter a balance from 0 to 100.');
+        const remaining=Number(input.value);
+        await jsonRequest(studioApi+'/studio/lab3d/credits?'+parameters(),{studentId:person.id,remaining});
+        person.remaining=remaining;save.disabled=true;notice.textContent='Credit balance saved for '+person.name+'.';
+      });
+      row.append(name,label,save);rows.append(row);
+    }
+    if(!rows.children.length){const empty=document.createElement('p');empty.textContent='No students in this classroom.';roster.replaceChildren(heading,empty);return;}
+    roster.replaceChildren(heading,rows);
   }
-
-  function syncCreditInput() {
-    creditInput.value = students.find(person => person.id === studentPicker.value)?.remaining ?? '';
-  }
-  studentPicker.onchange = syncCreditInput;
-  setCredits.onclick = () => run(async () => {
-    if (!studentPicker.value || !creditInput.value || !creditInput.checkValidity()) throw Error('Choose a student and enter a balance from 0 to 100.');
-    await jsonRequest(studioApi+'/studio/lab3d/credits?'+parameters(),{
-      studentId:studentPicker.value,remaining:Number(creditInput.value)
-    });
-    await loadCredits();
-    notice.textContent = 'Credit balance saved.';
-  });
 
   function renderGeneration(row,image) {
     const result = document.createElement('p');
@@ -222,11 +223,11 @@ export async function mountAccountImageReview({openGenerated}={}) {
     student = mode.student;
     generationEnabled = mode.generationEnabled;
     creditPanel.hidden = !generationEnabled;
-    for (const label of creditPanel.querySelectorAll('[data-student-credits]')) label.hidden = student;
-    setCredits.hidden = student;
+    teacherButton.hidden=student;
+    teacherButton.onclick=()=>openStaffWindow(panel,'3D Lab approvals and credits');
     form.hidden = !student;
     classPicker.closest('label').hidden = student;
-    panel.hidden = false;
+    panel.hidden = !student&&!panel.closest('dialog');
     await run(async () => {
       if (!student) {
         const {classes} = await jsonRequest(studioApi+'/me');
