@@ -107,7 +107,13 @@ function showMetrics(history,confusion){
  const table=$('confusion');table.replaceChildren();if(confusion){const caption=document.createElement('caption');caption.textContent='Validation: actual rows, predicted columns';table.append(caption);const header=document.createElement('tr');header.append(document.createElement('th'));classes.forEach(c=>{const th=document.createElement('th');th.textContent=c.name;header.append(th);});table.append(header);confusion.forEach((row,i)=>{const tr=document.createElement('tr'),th=document.createElement('th');th.textContent=classes[i].name;tr.append(th);row.forEach((v,j)=>{const td=document.createElement('td');td.textContent=v;if(i===j)td.className='correct';tr.append(td);});table.append(tr);});}
  $('chart-legend').hidden=!history.length;table.hidden=!confusion;$('diagnostics').hidden=!history.length;
 }
-function resetCapture(){epoch++;imageUpload=null;if(training)cancelTraining=true;starting=false;ready=false;collecting=null;clearInterval(timer);timer=null;stream?.getTracks().forEach(t=>t.stop());stream=null;audioSource?.disconnect();audioSource=null;audio?.close().catch(()=>{});audio=null;analyser=null;history=[];liveSpectrum=[];uploading=false;$('test-image').hidden=true;$('meter').hidden=true;$('sound-label').hidden=true;$('time-axis').hidden=true;$('test-spectrum').hidden=true;$('stop').disabled=true;$('start').disabled=false;$('predictions').replaceChildren();$('winner').textContent='';renderClasses();$('test-start').textContent='Start microphone';}
+function microphoneStartup(message=''){
+ $('mic-startup-message').textContent=message;
+ $('mic-startup').hidden=!message;
+ $('start').textContent=message?'Starting microphone…':'Start microphone';
+ if(message)$('test-start').textContent=message;
+}
+function resetCapture(){microphoneStartup();epoch++;imageUpload=null;if(training)cancelTraining=true;starting=false;ready=false;collecting=null;clearInterval(timer);timer=null;stream?.getTracks().forEach(t=>t.stop());stream=null;audioSource?.disconnect();audioSource=null;audio?.close().catch(()=>{});audio=null;analyser=null;history=[];liveSpectrum=[];uploading=false;$('test-image').hidden=true;$('meter').hidden=true;$('sound-label').hidden=true;$('time-axis').hidden=true;$('test-spectrum').hidden=true;$('stop').disabled=true;$('start').disabled=false;$('predictions').replaceChildren();$('winner').textContent='';renderClasses();$('test-start').textContent='Start microphone';}
 function clearAccount(){resetCapture();classes=[];releaseModel();account=null;['saved-datasets','teacher-datasets','shared-datasets','pending-datasets'].forEach(id=>$(id).replaceChildren());$('studio').hidden=true;$('save-shell').hidden=true;if($('save-dialog').open)$('save-dialog').close();$('account').textContent='';}
 function setMode(next){
  activeClass=null;resetCapture();mode=next;
@@ -221,7 +227,7 @@ async function showPrediction(f,trained=model,generation=epoch){
 }
 async function start(){
  if(starting||stream||!account||datasetBusy||mode!=='sound')return;
- const generation=++epoch;starting=true;$('start').disabled=true;
+ const generation=++epoch;starting=true;microphoneStartup('Starting microphone…');$('start').disabled=true;
  let acquired=null;let context=null;
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw new Error('This browser needs HTTPS and media permissions.');
@@ -230,7 +236,8 @@ async function start(){
   const identity=await access('microphone');
   if(generation!==epoch||document.hidden)return;
   if(!sameAccount(identity,account)){clearAccount();return;}
-  status('Loading pretrained Speech Commands network...');soundInfo=await prepareEngine('sound');if(generation!==epoch||document.hidden)return;
+  microphoneStartup('Loading the speech network…');status('Loading pretrained Speech Commands network...');soundInfo=await prepareEngine('sound');if(generation!==epoch||document.hidden)return;
+  microphoneStartup('Waiting for microphone access…');
   acquired=await navigator.mediaDevices.getUserMedia({video:false,audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
   if(generation!==epoch||document.hidden)return;
   const after=await access('microphone');
@@ -242,7 +249,7 @@ async function start(){
   stream.getTracks().forEach(t=>t.addEventListener('ended',()=>{if(generation===epoch)resetCapture();}));
   ready=true;$('stop').disabled=false;renderClasses();status('Capture ready.');renderModel();timer=setInterval(tick,1024/44100*1000);
  }catch(error){if(generation===epoch){resetCapture();status(error.message||'Capture could not start.');}}
- finally{acquired?.getTracks().forEach(t=>t.stop());context?.close().catch(()=>{});if(generation===epoch){starting=false;$('start').disabled=!!stream;}}
+ finally{acquired?.getTracks().forEach(t=>t.stop());context?.close().catch(()=>{});if(generation===epoch){starting=false;microphoneStartup();$('start').disabled=!!stream;renderModel();}}
 }
 function sameAccount(identity,previous){return identity.role==='guest'?previous.role==='guest':identity.id===previous.id&&(identity.role==='student'?identity.classId===previous.classId:identity.classes?.some(c=>c.id===previous.classId));}
 async function recheck(){

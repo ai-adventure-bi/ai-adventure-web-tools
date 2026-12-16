@@ -112,7 +112,7 @@ function Visit({classSlug,siteSlug,draftId}){
   return()=>{cancelled=true;};
  },[classSlug,siteSlug,draftId]);
  const navigate=href=>{href=typeof href==='string'?withoutBase(href):href;if(typeof href==='string'&&/^\/c\/[a-z0-9-]+\/[a-z0-9-]+$/.test(href))visitLink(href).catch(e=>setError(e.message));else setError('This link needs a published class site address, such as /c/your-class/site-name.');};
- return <main className={draftId?"published-visit draft-visit":"published-visit"}>{draftId&&<div className="draft-visit-bar"><Button icon={ArrowLeft} onClick={()=>go('/mine')}>My websites</Button><span>Private draft</span></div>}{error&&<div className="published-error"><ErrorBox>{error}</ErrorBox></div>}{data?<Preview published={!draftId} projectId={draftId||data.site.projectId} savedRevision={data.site.revision} source={data.site.source} css={data.site.css} kind={data.site.kind} title={data.site.title} onNavigate={navigate}/>:!error&&<div className="preview-wait">Opening website…</div>}</main>;
+ return <main className={draftId?"published-visit draft-visit":"published-visit"}>{draftId&&<div className="draft-visit-bar"><Button icon={ArrowLeft} onClick={()=>go('/mine')}>My websites</Button><span>Private draft</span></div>}{error&&<div className="published-error"><ErrorBox>{error}</ErrorBox></div>}{data?<Preview showDiagnostics={false} published={!draftId} projectId={draftId||data.site.projectId} savedRevision={data.site.revision} source={data.site.source} css={data.site.css} kind={data.site.kind} title={data.site.title} onNavigate={navigate}/>:!error&&<div className="preview-wait">Opening website…</div>}</main>;
 }
 
 createRoot(document.getElementById('app')).render(<App/>);

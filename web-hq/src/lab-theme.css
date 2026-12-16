@@ -59,3 +59,5 @@ label{font-size:14px;font-weight:750;letter-spacing:0}input:not([type=checkbox])
 .roster-quick-form .button{min-height:38px;padding:6px 9px;font-size:12px}
 .roster-key small,.roster-name small[role=alert]{color:#8c272e}
 @media(max-width:650px){.roster-row{flex-wrap:wrap}.roster-quick-form{flex-wrap:wrap}}
+
+.roster-reorder{display:inline-flex;align-items:center;gap:2px;flex:0 0 auto}.roster-reorder button,.roster-drag{min-width:24px;padding:3px;color:inherit}.roster-drag{cursor:grab}.roster-reorder button:disabled{opacity:.35}

@@ -14,11 +14,11 @@ function token(){const bytes=new Uint8Array(24);crypto.getRandomValues(bytes);re
 class PreviewBoundary extends React.Component{
  constructor(props){super(props);this.state={error:null};}
  static getDerivedStateFromError(error){return {error:diagnostic({error,context:'host'})};}
- render(){return this.state.error?<div className="preview-error"><strong>The preview interface could not open.</strong><p>Your editor and saved work are separate.</p><button className="button" onClick={()=>this.setState({error:null})}>Try preview again</button><RuntimeDiagnostics records={[this.state.error]} capabilities={{}} phase="failed" onRestart={()=>this.setState({error:null})}/></div>:this.props.children;}
+ render(){return this.state.error?<div className="preview-error"><strong>The preview interface could not open.</strong><p>Your editor and saved work are separate.</p><button className="button" onClick={()=>this.setState({error:null})}>Try preview again</button>{this.props.showDiagnostics!==false&&<RuntimeDiagnostics records={[this.state.error]} capabilities={{}} phase="failed" onRestart={()=>this.setState({error:null})}/>}</div>:this.props.children;}
 }
-export function Preview(props){return <PreviewBoundary><IsolatedPreview {...props}/></PreviewBoundary>;}
+export function Preview(props){return <PreviewBoundary showDiagnostics={props.showDiagnostics}><IsolatedPreview {...props}/></PreviewBoundary>;}
 
-export function IsolatedPreview({source,css,kind,title='Your website preview',miniature=false,onError,onNavigate,refreshKey=0,projectId,captureRef,published=false,savedRevision,reviewId,modelProjectId}){
+export function IsolatedPreview({source,css,kind,title='Your website preview',miniature=false,showDiagnostics=true,onError,onNavigate,refreshKey=0,projectId,captureRef,published=false,savedRevision,reviewId,modelProjectId}){
  const [frameKey,setFrameKey]=useState(null),[fatal,setFatal]=useState(null),[phase,setPhase]=useState('preparing'),[records,setRecords]=useState([]),[capabilities,setCapabilities]=useState({}),[saveStatus,setSaveStatus]=useState(''),[retry,setRetry]=useState(0);
  const iframe=useRef(),channel=useRef(''),payload=useRef(),capturePending=useRef(null),ready=useRef(false),latest=useRef();latest.current={onError,onNavigate,projectId,source,css,kind};
  const record=item=>setRecords(previous=>addDiagnostic(previous,item));
@@ -99,6 +99,6 @@ export function IsolatedPreview({source,css,kind,title='Your website preview',mi
   <div className="runtime-stage">{frameKey?<iframe key={frameKey} ref={iframe} title={title} sandbox={miniature?'allow-scripts':'allow-scripts allow-pointer-lock allow-downloads'} allow="fullscreen *" allowFullScreen src={withBase('/sandbox')+'#'+frameKey} loading={miniature?'lazy':'eager'} referrerPolicy="no-referrer"/>:fatal?<div className="preview-error"><Code2 size={24}/><strong>{fatal.category==='compile'?'There is a compilation error':'The preview could not start'}</strong><p>{fatal.message}</p><button className="button" onClick={restart}>Try preview again</button></div>:<div className="preview-wait"><LoaderCircle className="spin" size={22}/><span>Building the preview…</span></div>}</div>
   {fatal&&frameKey&&<div className="runtime-failure" role="alert"><strong>{fatal.category==='compile'?'The latest code could not compile.':'This preview needs attention.'}</strong><p>{fatal.message}</p><button type="button" className="button" onClick={restart}>Restart preview</button></div>}
   {!miniature&&saveStatus&&<div className="runtime-save-status" role="status">{saveStatus}</div>}
-  {!miniature&&<RuntimeDiagnostics records={records} capabilities={capabilities} phase={phase} onRestart={restart}/>}
+  {!miniature&&showDiagnostics&&<RuntimeDiagnostics records={records} capabilities={capabilities} phase={phase} onRestart={restart}/>}
  </div>;
 }

@@ -353,12 +353,19 @@ export async function api(req,env){
    await vault(env,'oracle_save_key',{account_id:vaultId,api_key:key},fail);
    await query(db,'UPDATE users SET key_saved=1 WHERE id=?',uid).run();
   }
-  let m=path.match(/^\/api\/classes\/([^/]+)(?:\/(roster|students|student-batch|projects))?$/);
+  let m=path.match(/^\/api\/classes\/([^/]+)(?:\/(roster|roster-order|students|student-batch|projects))?$/);
   if(m){const c=await classAccess(m[1]);
    if(m[2]==='projects'&&req.method==='GET')return json({class:c,projects:await all(db,'SELECT p.id,p.owner,p.slug,v.title,v.description,CASE WHEN length(v.thumbnail)>0 THEN 1 ELSE 0 END AS has_thumbnail,p.published_id,p.updated,p.colour,p.share_external,u.name AS author FROM projects p JOIN users u ON u.id=p.owner JOIN versions v ON v.id=p.published_id WHERE p.class_id=? AND p.trashed=0 ORDER BY p.updated DESC,p.id',c.id)});
    staff();
    if(!m[2]&&req.method==='POST'){admin();const b=await body(req);if(b.schoolId)fail(400,'Each classroom is its school. No separate school assignment is needed.');let assignments=[];if(user.role==='admin'&&(b.teacherIds!==undefined||b.teacherId!==undefined)){await checkAssignment(b);assignments=[query(db,'UPDATE classes SET teacher=? WHERE id=?',b.teacherIds[0],c.id),...teacherStatements(c.id,b.teacherIds)];}await db.batch([query(db,'UPDATE classes SET name=?,description=?,shared=? WHERE id=?',text(b.name===undefined?c.name:b.name,'Classroom name'),b.description===undefined?c.description:String(b.description).slice(0,300),INTER_SCHOOL_SHARING?(b.shared===undefined?c.shared:(b.shared?1:0)):0,c.id),...assignments]);return json({ok:true});}
-   if(m[2]==='roster'&&req.method==='GET')return json({users:(await all(db,"SELECT * FROM users WHERE class_id=? AND role='student' ORDER BY name",c.id)).map(safeUser)});
+   if(m[2]==='roster'&&req.method==='GET')return json({users:(await all(db,"SELECT * FROM users WHERE class_id=? AND role='student' ORDER BY roster_position NULLS LAST,name,id",c.id)).map(safeUser)});
+   if(m[2]==='roster-order'&&req.method==='POST'){
+    const {ids}=await body(req,64000);
+    const current=await all(db,"SELECT id FROM users WHERE class_id=? AND role='student' AND disabled=0",c.id);
+    if(!Array.isArray(ids)||ids.length!==current.length||new Set(ids).size!==ids.length||current.some(row=>!ids.includes(row.id)))fail(409,'The roster changed. Reopen it and try again.');
+    await db.batch(ids.map((uid,position)=>query(db,"UPDATE users SET roster_position=? WHERE id=? AND class_id=? AND role='student' AND disabled=0",position,uid,c.id)),{accountManagement:true});
+    return json({ok:true});
+   }
    if(['students','student-batch'].includes(m[2])&&req.method==='POST'){
     const b=await body(req,6000);
     const password=text(b.password,'Password',100);
@@ -389,6 +396,42 @@ export async function api(req,env){
     return json({id:uid,keySaved:true});
    }
   }
+  const rosterAction=path.match(/^\/api\/users\/([^/]+)\/(archive|restore-student|delete-student)$/);
+  if(rosterAction&&req.method==='POST'){
+   staff();
+   const [,uid,action]=rosterAction;
+   const target=await first(db,"SELECT id,class_id,disabled FROM users WHERE id=? AND role='student'",uid);
+   if(!target)fail(404,'Student not found.');
+   await classAccess(target.class_id);
+   const guard="EXISTS(SELECT 1 FROM users WHERE id=? AND class_id=? AND role='student' AND disabled=1)";
+   if(action==='delete-student'){
+    if((await body(req,2000)).confirmDelete!==true)fail(400,'Confirm permanent deletion first.');
+    if(!target.disabled)fail(409,'Archive the student before deleting them.');
+    const owned='SELECT id FROM projects WHERE owner=?';
+    const statements=['publish_reviews','game_saves','addresses','media','questions','scores','boards','versions'].map(table=>
+     query(db,`DELETE FROM ${table} WHERE project_id IN (${owned}) AND ${guard}`,uid,uid,target.class_id));
+    for(const [table,column] of [['publish_reviews','requested_by'],['game_saves','user_id'],['sessions','user_id'],
+     ['lab_generation_jobs','owner_id'],['lab_generation_credits','owner_id'],['lab_image_reviews','owner_id'],
+     ['lab_account_projects','owner_id'],['topbot_designs','owner_id'],['ml_datasets','owner_id'],
+     ['quake_case_progress','user_id'],['projects','owner']]){
+     statements.push(query(db,`DELETE FROM ${table} WHERE ${column}=? AND ${guard}`,uid,uid,target.class_id));
+    }
+    for(const [table,column] of [['lab_generation_jobs','released_by'],['lab_generation_credits','updated_by'],
+     ['lab_image_reviews','reviewed_by'],['lab_account_projects','printed_by'],['topbot_designs','printed_by'],['publish_reviews','reviewed_by']]){
+     statements.push(query(db,`UPDATE ${table} SET ${column}=NULL WHERE ${column}=? AND ${guard}`,uid,uid,target.class_id));
+    }
+    statements.push(query(db,"DELETE FROM users WHERE id=? AND class_id=? AND role='student' AND disabled=1",uid,target.class_id));
+    const result=await db.batch(statements,{accountManagement:true});
+    if(!result.at(-1).meta.changes)fail(409,'The student is no longer archived.');
+   }else{
+    const archived=action==='archive';
+    await db.batch([
+     query(db,"UPDATE users SET disabled=? WHERE id=? AND class_id=? AND role='student'",archived?1:0,uid,target.class_id),
+     ...(archived?[query(db,'DELETE FROM sessions WHERE user_id=?',uid)]:[])
+    ],{accountManagement:true});
+   }
+   return json({ok:true});
+  }
   m=path.match(/^\/api\/users\/([^/]+)(?:\/(key|password|disabled))?$/);
   if(m&&req.method==='POST'){
    const target=await first(db,'SELECT * FROM users WHERE id=?',m[1]);if(!target)fail(404,'Account not found.');
@@ -396,6 +439,7 @@ export async function api(req,env){
    if(user.role!=='admin'&&target.id!==user.id){if(target.role!=='student')fail(403,'Only admins manage staff accounts.');await classAccess(target.class_id);}
    const b=await body(req);
    if(user.role==='student'&&Object.keys(b).some(k=>!(m[2]==='password'?['password','currentPassword']:['name']).includes(k)))fail(403,'Your permanent ID and account settings cannot be changed.');
+   if(target.role==='student'&&(m[2]==='disabled'||b.disabled!==undefined))fail(400,'Use Archive or Restore for student accounts.');
    if(target.role==='student'&&(b.username!==undefined||b.permanentId!==undefined))fail(403,'Student permanent IDs are fixed.');
    if(m[2]==='key'){const key=text(b.key,'HeyOtto key',1000);if(key.length<8)fail(400,'That key is too short.');await saveStudentKey(target.id,target.vault_id,key);}
    else if(m[2]==='password'){if(target.id===user.id&&!await passwordMatches(String(b.currentPassword||''),target.password))fail(403,'Enter your current password.');const pw=text(b.password,'Password',100);if(pw.length<(target.role==='student'?8:1))fail(400,'Student passwords need at least 8 characters; staff passwords cannot be empty.');await db.batch([query(db,'UPDATE users SET password=? WHERE id=?',await hashPassword(pw),target.id),query(db,'DELETE FROM sessions WHERE user_id=?',target.id)]);}

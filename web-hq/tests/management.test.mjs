@@ -88,6 +88,28 @@ test('Quake Quest verifies and saves each case once per account',async()=>{
  }finally{globalThis.fetch=original;f.DB.close();}
 });
 
+test('teachers can reorder and archive classroom students before permanently deleting them',async()=>{
+ const f=await fixture();
+ try{
+  const t=await f.login('teacher'),p=await f.login('pupil'),other=await f.login('foreign');
+  const response=await f.request('/classes/oak/students',t,{name:'Aaron',permanentId:'a-new-student',password:'testing-password'});
+  const uid=response.body.id;
+  assert.equal((await f.request('/classes/oak/roster-order',t,{ids:['pupil',uid]})).status,200);
+  assert.deepEqual((await f.request('/classes/oak/roster',t)).body.users.map(u=>u.id),['pupil',uid]);
+  assert.equal((await f.request('/users/pupil/archive',other,{})).status,404);
+  assert.equal((await f.request('/users/pupil/delete-student',t,{confirmDelete:true})).status,409);
+  const site=(await f.request('/projects',p,{classId:'oak',title:'Student website'})).body.id;
+  assert.equal((await f.request('/users/pupil/archive',t,{})).status,200);
+  assert.equal((await f.request('/me',p)).status,401);
+  assert.equal((await f.request('/users/pupil/restore-student',t,{})).status,200);
+  assert.ok(await f.login('pupil'));
+  assert.equal((await f.request('/users/pupil/archive',t,{})).status,200);
+  assert.equal((await f.request('/users/pupil/delete-student',t,{confirmDelete:true})).status,200);
+  assert.equal(f.DB.raw.prepare('SELECT id FROM users WHERE id=?').get('pupil'),undefined);
+  assert.equal(f.DB.raw.prepare('SELECT id FROM projects WHERE id=?').get(site),undefined);
+ }finally{f.DB.close();}
+});
+
 async function fixture(){
  const DB=localDatabase(),pw=await hashPassword('testing-password');
  for(const [id,role,cid]of [['admin','admin',null],['teacher','teacher',null],['foreign','teacher',null],['pupil','student','oak'],['visitor','student','pine']])DB.raw.prepare('INSERT INTO users(id,username,name,password,role,class_id,permanent_id,vault_id) VALUES(?,?,?,?,?,?,?,?)').run(id,id,id,pw,role,cid,'permanent:'+id,'vault:'+id);
