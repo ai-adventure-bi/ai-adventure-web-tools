@@ -191,3 +191,28 @@ body .simulated-waveform svg{height:110px}body .simulated-waveform svg text{font
 .otto-status{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 12px;padding:8px 10px;border:1px solid color-mix(in srgb, var(--ui-colour), white 16%);background:color-mix(in srgb, var(--ui-colour) 72%, black);font-size:11px;color:color-mix(in srgb, var(--ui-colour), white 79%)}.otto-status button{flex-shrink:0;font-size:10px;padding:6px 8px}.otto-wave-legend{font-size:10px;color:#d3a7ff;padding:5px 0 9px}
 .otto-comparison{margin:12px 0;padding:10px;border:1px solid #8d70b1;background:#211d3270}.otto-comparison h3{font-size:13px;margin:0 0 8px}.otto-comparison p{line-height:1.5}.otto-comparison>strong{color:#edd294;font-size:12px}.otto-comparison>small{display:block;line-height:1.5;color:#c8bdde;margin-top:10px}.otto-comparison button{display:block;width:100%;margin-top:10px}.otto-evidence{padding:7px 0;border-bottom:1px solid #5d4a70}.otto-evidence>b{color:#d3a7ff}.otto-evidence p{font-size:11px}.otto-map-marker{color:#d3a7ff;font-size:26px;text-align:center;line-height:26px;text-shadow:0 0 3px #fff,0 0 8px #170f28}.otto-map-legend{position:absolute;left:14px;top:92px;z-index:800;display:grid;gap:7px;background:color-mix(in srgb, color-mix(in srgb, var(--ui-colour) 47%, black) 93%, transparent);border:1px solid color-mix(in srgb, var(--ui-colour), white 33%);padding:10px;font:9px monospace;pointer-events:none}.otto-map-legend span:nth-child(1){color:#f5c85d}.otto-map-legend span:nth-child(2){color:#d3a7ff}.otto-map-legend span:nth-child(3){color:#ff8067}
 @media(max-width:760px){.otto-dialog{padding:20px}.otto-dialog h2{font-size:20px}.otto-status{flex-wrap:wrap}.otto-map-legend{top:115px;left:10px;font-size:8px;max-width:180px}}
+
+.quake-toolbar-brand{display:flex;align-items:center;gap:12px;flex-shrink:0}
+.quake-home-link{display:inline-flex;align-items:center;gap:6px;padding:8px 10px;min-height:34px;border:1px solid #ffffff4d;border-radius:4px;color:#f3f6ef;background:#0002;text-decoration:none;white-space:nowrap;font-size:12px;font-weight:700}
+.quake-home-link:hover{background:#fff2;border-color:#f5d483}
+.quake-home-link:focus-visible{outline:2px solid #f5d483;outline-offset:3px}
+.promotion-emblem svg{display:block;width:32px;height:32px}
+.invest-result .result-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;font-weight:750;letter-spacing:.06em}
+.invest-result .result-points{display:inline-flex;margin:0;padding:4px 8px;width:auto;min-height:0;border:1px solid #f5d48366;background:#f5d48315;border-radius:4px;color:#ffe29f;font-size:12px;letter-spacing:normal;white-space:nowrap}
+body .invest-result h2{font-family:system-ui,sans-serif;letter-spacing:-.025em;font-size:clamp(18px,2vw,25px);margin:10px 0 4px;line-height:1.2}
+.invest-result .result-place{font-size:13px;margin:0 0 10px}
+.invest-result>details{border-top:1px solid #ffffff27;padding:8px 0;margin:0}
+.invest-result>details>summary{cursor:pointer;font-size:13px;font-weight:700}
+.invest-result details .otto-comparison{margin:8px 0 0}
+@media(min-width:761px){
+ .quake-toolbar-brand .brand{white-space:nowrap}
+ .app-shell:has(>.topbar .quake-toolbar-brand){height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr)}
+ .app-shell:has(>.topbar .quake-toolbar-brand)>.game-layout{height:auto;min-height:0}
+}
+@media(min-width:761px) and (max-width:1180px){
+ body .app-shell>.topbar:has(.quake-toolbar-brand){height:auto;min-height:76px;flex-wrap:wrap;padding-block:8px}
+}
+@media(max-width:760px){
+ .quake-toolbar-brand{gap:7px}
+ .quake-home-link{font-size:11px;padding:6px 8px}
+}

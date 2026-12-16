@@ -5,7 +5,6 @@ import QuakeQuest from './app/page';
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <a className="studio-home-link" href="/">Studio home</a>
     <QuakeQuest />
   </React.StrictMode>,
 );
