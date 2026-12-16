@@ -3,6 +3,12 @@ import {MIN_EXAMPLES,BACKGROUND_NAME,isBackground,trainingIssue} from './trainin
 import {prepareEngine,embedImage,embedSound,trainNeural,predictNeural,exportNeural,restoreNeural} from './neural-engine.js';
 import {ENGINE,MAX_EXAMPLES,encodeEmbedding as encode,decodeEmbedding as decode} from './neural-format.js';
 const $=id=>document.getElementById(id);
+let imageUpload=null;
+function imageUploadProgress(message){
+ imageUpload.message=message;
+ const notice=$('image-upload-message');
+ if(notice)notice.textContent=message;
+}
 let mode='image',classes=[],model=null,stream=null,audio=null,analyser=null,timer=null,epoch=0,account=null,starting=false,checking=false,history=[],collecting=null,ready=false,uploading=false,datasetBusy=false,dirty=false,liveSpectrum=[],training=false,cancelTraining=false,soundInfo=null,predicting=false,lastPrediction=0,activeClass=null,audioSource=null;
 const canvas=document.createElement('canvas');canvas.width=canvas.height=224;
 const ctx=canvas.getContext('2d',{willReadFrequently:true});
@@ -57,7 +63,17 @@ function renderClasses(){
    const label=document.createElement('label');label.className='file-drop';label.textContent='Choose images from your device';label.append(capture);controls.append(label);
    label.ondragover=e=>{e.preventDefault();if(!capture.disabled)label.classList.add('dragging');};label.ondragleave=()=>label.classList.remove('dragging');label.ondrop=e=>{e.preventDefault();label.classList.remove('dragging');if(!capture.disabled)uploadExamples(c,[...e.dataTransfer.files]);};
   }else controls.append(capture);
-  body.append(controls,gallery);if(mode==='sound'&&c.previews.length){const axis=document.createElement('p');axis.className='spectrum-axis';axis.textContent='Each picture: frequency (bottom to top) · time (left to right)';body.append(axis);}
+  body.append(controls);
+  if(imageUpload?.classId===c.id){
+   const notice=document.createElement('div');
+   notice.className='image-upload-notice';notice.setAttribute('role','status');
+   const spinner=document.createElement('span');
+   spinner.className='image-upload-spinner';spinner.setAttribute('aria-hidden','true');
+   const message=document.createElement('span');
+   message.id='image-upload-message';message.textContent=imageUpload.message;
+   notice.append(spinner,message);body.append(notice);
+  }
+  body.append(gallery);if(mode==='sound'&&c.previews.length){const axis=document.createElement('p');axis.className='spectrum-axis';axis.textContent='Each picture: frequency (bottom to top) · time (left to right)';body.append(axis);}
   const options=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Class options';options.append(summary,remove,download);
   const label=document.createElement('label');label.textContent='Import saved class';label.append(importFile);options.append(label);body.append(options);card.append(body);return card;
  }));
@@ -91,7 +107,7 @@ function showMetrics(history,confusion){
  const table=$('confusion');table.replaceChildren();if(confusion){const caption=document.createElement('caption');caption.textContent='Validation: actual rows, predicted columns';table.append(caption);const header=document.createElement('tr');header.append(document.createElement('th'));classes.forEach(c=>{const th=document.createElement('th');th.textContent=c.name;header.append(th);});table.append(header);confusion.forEach((row,i)=>{const tr=document.createElement('tr'),th=document.createElement('th');th.textContent=classes[i].name;tr.append(th);row.forEach((v,j)=>{const td=document.createElement('td');td.textContent=v;if(i===j)td.className='correct';tr.append(td);});table.append(tr);});}
  $('chart-legend').hidden=!history.length;table.hidden=!confusion;$('diagnostics').hidden=!history.length;
 }
-function resetCapture(){epoch++;if(training)cancelTraining=true;starting=false;ready=false;collecting=null;clearInterval(timer);timer=null;stream?.getTracks().forEach(t=>t.stop());stream=null;audioSource?.disconnect();audioSource=null;audio?.close().catch(()=>{});audio=null;analyser=null;history=[];liveSpectrum=[];uploading=false;$('test-image').hidden=true;$('meter').hidden=true;$('sound-label').hidden=true;$('time-axis').hidden=true;$('test-spectrum').hidden=true;$('stop').disabled=true;$('start').disabled=false;$('predictions').replaceChildren();$('winner').textContent='';renderClasses();$('test-start').textContent='Start microphone';}
+function resetCapture(){epoch++;imageUpload=null;if(training)cancelTraining=true;starting=false;ready=false;collecting=null;clearInterval(timer);timer=null;stream?.getTracks().forEach(t=>t.stop());stream=null;audioSource?.disconnect();audioSource=null;audio?.close().catch(()=>{});audio=null;analyser=null;history=[];liveSpectrum=[];uploading=false;$('test-image').hidden=true;$('meter').hidden=true;$('sound-label').hidden=true;$('time-axis').hidden=true;$('test-spectrum').hidden=true;$('stop').disabled=true;$('start').disabled=false;$('predictions').replaceChildren();$('winner').textContent='';renderClasses();$('test-start').textContent='Start microphone';}
 function clearAccount(){resetCapture();classes=[];releaseModel();account=null;['saved-datasets','teacher-datasets','shared-datasets','pending-datasets'].forEach(id=>$(id).replaceChildren());$('studio').hidden=true;$('save-shell').hidden=true;if($('save-dialog').open)$('save-dialog').close();$('account').textContent='';}
 function setMode(next){
  activeClass=null;resetCapture();mode=next;
@@ -141,16 +157,30 @@ async function decodeImage(file,preview=false){
 }
 async function uploadExamples(c,files){
  if(uploading||datasetBusy||mode!=='image'||!account)return;
- const generation=epoch;uploading=true;renderClasses();let added=0,failed=0;status('Loading MobileNet and extracting image features...');
+ const batch=files.slice(0,MAX_EXAMPLES-c.examples.length);
+ if(!batch.length)return;
+ const generation=epoch;
+ imageUpload={classId:c.id,message:'Getting the image model ready…'};
+ uploading=true;renderClasses();
+ let added=0,failed=0;
  try{
   await prepareEngine('image');
-  for(const file of files.slice(0,MAX_EXAMPLES-c.examples.length)){
-   try{const sample=await decodeImage(file);if(epoch!==generation||!account)return;c.examples.push(sample.vector);c.previews.push(sample.preview);added++;status('Extracted '+added+' image features...');}
-   catch(error){failed++;if(failed===1)status(error.message);}
+  if(epoch!==generation||!account)return;
+  for(const [index,file] of batch.entries()){
+   imageUploadProgress('Preparing image '+(index+1)+' of '+batch.length+'…');
+   try{
+    const sample=await decodeImage(file);
+    if(epoch!==generation||!account)return;
+    c.examples.push(sample.vector);c.previews.push(sample.preview);added++;
+   }catch(error){
+    if(epoch!==generation||!account)return;
+    failed++;if(failed===1)status(error.message);
+   }
   }
-  if(added)invalidate();status(added+' images added to '+c.name+(failed?'; '+failed+' files could not be opened.':''));
+  if(added)invalidate();
+  status(added+' images added to '+c.name+(failed?'; '+failed+' files could not be opened.':''));
  }catch(error){if(epoch===generation)status(error.message);}
- finally{if(epoch===generation){uploading=false;renderClasses();renderModel();}}
+ finally{if(epoch===generation){imageUpload=null;uploading=false;renderClasses();renderModel();}}
 }
 function paintSpectrum(c,frames,width){const g=c.getContext('2d');g.fillStyle='#101321';g.fillRect(0,0,c.width,c.height);const w=c.width/width,h=c.height/64;frames.forEach((column,x)=>column.forEach((v,y)=>{g.fillStyle='hsl('+Math.round(250-205*v)+' 90% '+Math.round(8+72*v)+'%)';g.fillRect(Math.floor(x*w),Math.floor(c.height-(y+1)*h),Math.ceil(w),Math.ceil(h));}));}
 async function finishRecording(sample,generation){
