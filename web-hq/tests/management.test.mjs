@@ -66,7 +66,12 @@ test('published gallery thumbnails persist with their snapshot and reject active
   assert.equal(denied.status,404);
   const published=f.DB.raw.prepare('SELECT published_id FROM projects WHERE id=?').get(id);const image=await api(new Request(`https://test/api/thumbnails/${id}/${published.published_id}`,{headers:{cookie}}),{DB:f.DB});assert.equal(image.status,200);assert.equal(image.headers.get('content-type'),'image/jpeg');
   const project=(await f.request('/projects/'+id,cookie)).body.project;
-  await f.request(`/projects/${id}/save`,cookie,{...project,title:'Private draft'});
+  const draftImage='data:image/jpeg;base64,/9j/2QA=';
+  assert.equal((await f.request(`/projects/${id}/save`,cookie,{...project,title:'Private draft',thumbnail:draftImage})).status,200);
+  const draftPreview=await api(new Request(previewUrl,{headers:{cookie}}),{DB:f.DB});
+  assert.deepEqual(Buffer.from(await draftPreview.arrayBuffer()),Buffer.from(draftImage.split(',')[1],'base64'));
+  const versions=await f.request(`/projects/${id}/versions`,cookie);
+  assert.ok(versions.body.versions.every(version=>!version.id.startsWith('draft-preview:')));
   const gallery=(await f.request('/classes/oak/projects',cookie)).body.projects[0];assert.equal(gallery.title,'Thumbnail example');assert.equal(gallery.has_thumbnail,1);assert.equal(gallery.thumbnail,undefined);
  }finally{f.DB.close();}
 });

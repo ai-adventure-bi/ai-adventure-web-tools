@@ -1,3 +1,4 @@
+import {studioCreations} from '../server/studio-creations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -42,6 +43,11 @@ test('private models, teacher approval, classroom copy and withdrawal',async()=>
  const dim=2, weights=weightShapes(dim,2).map(shape=>Buffer.alloc(4*shape.reduce((a,b)=>a*b)).toString('base64'));
  const modern={id:randomUUID(),title:'Sound group',mode:'sound',version:4,engine:ENGINE.sound,dim,trained:true,classes:['Background noise','Clap'].map(name=>({id:randomUUID(),name,examples:Array(8).fill(Buffer.alloc(dim*2).toString('base64')),previews:Array(8).fill(preview)})),neural:{engine:ENGINE.sound,dim,weights,accuracy:1,confusion:[[2,0],[0,2]],validationCount:4,history:[{epoch:1,loss:.3,accuracy:1,valLoss:.3,valAccuracy:1}]}};
  const saved=await request(a,'POST',null,modern);assert.equal(saved.id,modern.id);
+ const samples=(user,id)=>studioCreations({req:{method:'GET'},url:new URL('https://test/?samples=1'),
+  match:[null,'ml',id],env:{STUDIO_ML_PREVIEW:'1'},user,db,json:v=>v,fail,limit:async()=>{}});
+ assert.deepEqual((await samples(a,d.id)).samples.map(sample=>sample.label),['Red','Blue']);
+ assert.deepEqual((await samples(a,modern.id)).samples.map(sample=>sample.label),['Clap']);
+ await assert.rejects(samples(b,d.id),{status:404});
  const library=await request(a);assert.ok(library.datasets.some(d=>d.id===modern.id&&d.mine));assert.equal(library.datasets[0].mine,true);
  const restored=await request(a,'GET',modern.id);assert.deepEqual(restored.neural.weights,weights);assert.equal(restored.classes[0].name,'Background noise');
  sql.close();

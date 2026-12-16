@@ -1,16 +1,21 @@
 const tools=[
  ['webhq','Web HQ','Make websites and games.','#bdf268','/web-hq',false,'💾','Websites'],
- ['topbot','TopBot','Design a spinning top.','#e9f2f8','/topbot/',true,'🌀','Spinning tops'],
- ['lab3d','3D Lab','Build and edit 3D models.','#eef7dc','/3d-lab/',true,'✦','3D models'],
- ['quake','Quake Quest','Investigate real earthquakes.','#fff0df','/quake-quest/',true,'🌍'],
- ['sundial','Sundial','Explore and build a shared world.','#eee7fc','/sundial/',false,'☀'],
- ['ml','Machine Learning Studio','Train an image or sound model.','#e9f2f8','/machine-learning/',true,'🧠','ML models']
+ ['topbot','TopBot','Design a spinning top.','#c5eafa','/topbot/',true,'🌀','Spinning tops'],
+ ['lab3d','3D Lab','Build and edit 3D models.','#ffd4ac','/3d-lab/',true,'✦','3D models'],
+ ['quake','Quake Quest','Investigate real earthquakes.','#ffe1b6','/quake-quest/',true,'🌍'],
+ ['sundial','Sundial','Explore and build a shared world.','#dfd0ff','/sundial/',false,'☀'],
+ ['ml','Machine Learning Studio','Train an image or sound model.','#f6cfe5','/machine-learning/',true,'🧠','ML models']
 ];
 const el=id=>document.getElementById(id);
 const form=el('signin');
 const dialog=el('creations');
 const creations=el('creation-content');
 let user=null,available={},generation=0;
+const previewCleanups=new Set();
+function clearPreviews(){
+ for(const cleanup of previewCleanups)cleanup();
+ previewCleanups.clear();
+}
 const node=(tag,text,className)=>{
  const item=document.createElement(tag);
  if(text)item.textContent=text;
@@ -45,7 +50,7 @@ function renderTools(){
  }));
 }
 function showGroups(){
- generation++;
+ generation++;clearPreviews();
  const groups=node('div',null,'creation-groups');
  for(const tool of tools.filter(entry=>entry[7]&&(user?.role==='student'||!['lab3d','topbot'].includes(entry[0])))){
   const tile=button(tool[7],()=>void showGroup(tool),'creation-category');
@@ -78,10 +83,37 @@ async function showGroup([id,,,color,url,,icon,category]){
   }
   const placeholder=node('span',icon,'creation-placeholder');placeholder.style.background=color;
   placeholder.setAttribute('aria-hidden','true');
-  const preview=node('img');preview.alt='';preview.loading='lazy';preview.hidden=true;
-  preview.onload=()=>{preview.hidden=false;placeholder.hidden=true;};
-  preview.src='/web-hq/api/studio/creations/'+id+'/'+encodeURIComponent(item.id);
-  tile.append(placeholder,preview,node('strong',item.title));
+  const picture=node('div',null,'creation-picture');
+  picture.append(placeholder);
+  const path='studio/creations/'+id+'/'+encodeURIComponent(item.id);
+  if(id==='ml'){
+   void api(path+'?samples=1').then(({mode,samples})=>{
+    if(current!==generation||!samples.length)return;
+    const mosaic=node('div',null,'creation-samples');
+    mosaic.dataset.mode=mode;
+    mosaic.style.setProperty('--columns',mode==='sound'?1:Math.min(samples.length,samples.length>4?3:2));
+    for(const sample of samples){
+     const image=node('img');image.src=sample.image;
+     image.alt=(mode==='sound'?'Spectrogram: ':'')+sample.label;
+     image.title=sample.label;mosaic.append(image);
+    }
+    picture.replaceChildren(mosaic);
+   }).catch(()=>{});
+  }else{
+   const preview=node('img');preview.alt='';preview.loading='lazy';
+   preview.onload=()=>{preview.dataset.ready='';placeholder.hidden=true;};
+   if(id==='webhq'&&!locked)preview.onerror=async()=>{
+    try{
+     const {mountDraftPreview}=await import('/web-hq/assets/home-settings.js');
+     if(current!==generation||!picture.isConnected)return;
+     const draft=node('div',null,'creation-live-draft');
+     picture.append(draft);previewCleanups.add(mountDraftPreview(draft,item.id));
+    }catch{}
+   };
+   preview.src='/web-hq/api/'+path;
+   picture.append(preview);
+  }
+  tile.append(picture,node('strong',item.title));
   if(locked)tile.append(node('small','Preview only'));
   return tile;
  }
@@ -118,7 +150,7 @@ form.onsubmit=async event=>{
 };
 el('signout').onclick=async()=>{try{await api('logout',{});await refresh();}catch(error){message(error.message);}};
 el('creations-button').onclick=async()=>{await refresh();if(user&&!dialog.open){dialog.showModal();showGroups();}};
-dialog.onclose=()=>{generation++;creations.replaceChildren();};
+dialog.onclose=()=>{generation++;clearPreviews();creations.replaceChildren();};
 let settingsLoading=false;
 async function settings(tab){
  if(settingsLoading)return;

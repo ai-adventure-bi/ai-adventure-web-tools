@@ -10,7 +10,7 @@ export function meshThumbnail(meshes){
   const positions=mesh.geometry.getAttribute('position');
   const index=mesh.geometry.index;
   const count=Math.floor((index?.count??positions.count)/3);
-  const step=Math.max(1,Math.ceil(count/Math.max(16,Math.floor(1600/meshes.length))));
+  const step=Math.max(1,Math.ceil(count/Math.max(16,Math.floor(6000/meshes.length))));
   const color='#'+mesh.material.color.getHexString();
   for(let i=0;i<count;i+=step){
    const points=[];
@@ -31,5 +31,5 @@ export function meshThumbnail(meshes){
   const coords=points.map(([x,y])=>[(100+(x-(minX+maxX)/2)*scale).toFixed(1),(68+(y-(minY+maxY)/2)*scale).toFixed(1)].join(',')).join(' ');
   return '<polygon points="'+coords+'" fill="'+color+'" stroke="#17231d" stroke-opacity=".35" stroke-width=".4"/>';
  }).join('');
- return '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="136" viewBox="0 0 200 136"><rect width="200" height="136" fill="#eef1e5"/>'+shape+'</svg>';
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="136" viewBox="0 0 200 136"><rect width="200" height="136" fill="#f4ebe0"/>'+shape+'</svg>';
 }

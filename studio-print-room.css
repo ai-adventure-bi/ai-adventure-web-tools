@@ -62,3 +62,17 @@
 }
 .studio-home-link:hover { border-color:#775be8 }
 #topbotPrintEntry { margin-top:16px }
+
+.lab-theme .studio-print-entry > span:last-child{background:var(--lime)}
+.lab-theme .print-room-status[data-printed=true]{background:#ffdfbf}
+.lab-review-mode > :not(.lab-review-page){display:none!important}
+.lab-review-page .studio-staff-panel{border:0;padding:0;margin:0}
+.lab-review-page .studio-staff-panel>summary{display:none}
+.lab-review-page .studio-staff-panel fieldset{border:0;padding:0;margin:0;min-width:0}
+.lab-review-page .print-room-card{margin:16px 0}
+.lab-review-page .studio-review-tabs{display:flex;gap:8px;margin:16px 0}
+.lab-review-page .studio-review-tabs [aria-pressed=true]{background:var(--lime);color:var(--ink)}
+.lab-review-page .studio-approval-row{background:#fffdf6}
+
+.lab-review-page .studio-staff-panel .studio-approval-row{display:grid;grid-template-columns:88px minmax(0,1fr);gap:6px 12px}
+.lab-review-page [data-generation-credits] > p:empty{display:none}

@@ -1,3 +1,6 @@
+import {buildGeometry,effectiveParams} from '../topbot/js/top-geometry.js';
+import {Mesh,MeshStandardMaterial} from '../topbot/vendor/three.module.js';
+import {meshThumbnail} from '../3d-lab/lab/creation-thumbnail.js';
 import {chat as topbotChat} from '../topbot/server.mjs';
 import {generateOttoImage,downloadOttoImage} from '../3d-lab/lab/heyotto.mjs';
 import {accountTripo} from '../3d-lab/lab/account-tripo.mjs';
@@ -15,6 +18,11 @@ export default createHandler({basePath:'/web-hq',environment:()=>({
  topbotChat,generateOttoImage,downloadOttoImage,
  STUDIO_TOPBOT_ACCOUNTS:process.env.WEB_HQ_TOPBOT_ACCOUNTS,
  validateTopbotRecipe:validateRecipe,
+ renderTopThumbnail(recipe){
+  const params=validateRecipe(recipe);
+  const mesh=new Mesh(buildGeometry(effectiveParams(params)),new MeshStandardMaterial({color:params.color}));
+  try{return meshThumbnail([mesh]);}finally{mesh.geometry.dispose();mesh.material.dispose();}
+ },
  STUDIO_LAB_ACCOUNTS:process.env.WEB_HQ_LAB_ACCOUNTS,
  validateLabProject,renderLabThumbnail,
  validateLabPrintProject,

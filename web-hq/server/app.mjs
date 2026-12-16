@@ -403,7 +403,7 @@ export async function api(req,env){
   }
 
   const versionDetail=path.match(/^\/api\/projects\/([^/]+)\/versions\/([^/]+)$/);
-  if(versionDetail&&req.method==='GET'){await projectAccess(versionDetail[1],true);const version=await first(db,'SELECT * FROM versions WHERE id=? AND project_id=?',versionDetail[2],versionDetail[1]);if(!version)fail(404,'Saved version not found.');let teaching=[];try{teaching=JSON.parse(version.teaching||'[]');}catch{}return json({version:{...version,teaching}});}
+  if(versionDetail&&req.method==='GET'){await projectAccess(versionDetail[1],true);const version=await first(db,'SELECT * FROM versions WHERE id=? AND project_id=?',versionDetail[2],versionDetail[1]);if(!version||version.id.startsWith('draft-preview:'))fail(404,'Saved version not found.');let teaching=[];try{teaching=JSON.parse(version.teaching||'[]');}catch{}return json({version:{...version,teaching}});}
   const questionRoute=path.match(/^\/api\/projects\/([^/]+)\/(question|questions)$/);
   if(questionRoute){const p=await projectAccess(questionRoute[1],true);
    if(questionRoute[2]==='questions'&&req.method==='GET')return json({questions:await all(db,'SELECT id,question,answer,created FROM questions WHERE project_id=? ORDER BY created DESC,id DESC LIMIT 20',p.id)});
@@ -422,13 +422,19 @@ export async function api(req,env){
   m=path.match(/^\/api\/projects\/([^/]+)(?:\/(save|publish|unpublish|versions|restore|assist))?$/);
   if(m){const pid=m[1],action=m[2],p=await projectAccess(pid,action!=='unpublish');
    if(!action&&req.method==='GET')return json({project:p,mlPreview:env.STUDIO_ML_PREVIEW==='1'&&p.owner===user.id,requiresApproval:(await first(db,'SELECT role FROM users WHERE id=?',p.owner))?.role==='student',review:await first(db,'SELECT id,status,note,created,reviewed_at FROM publish_reviews WHERE project_id=? ORDER BY created DESC,id DESC LIMIT 1',pid)});
-   if(action==='versions'&&req.method==='GET'){const offset=Number(url.searchParams.get('offset')||0);if(!Number.isInteger(offset)||offset<0||offset>100000)fail(400,'Invalid history page.');const rows=await all(db,'SELECT id,title,created,label,published,revision,origin FROM versions WHERE project_id=? ORDER BY created DESC,id DESC LIMIT 61 OFFSET ?',pid,offset);return json({versions:rows.slice(0,60),hasMore:rows.length>60});}
+   if(action==='versions'&&req.method==='GET'){const offset=Number(url.searchParams.get('offset')||0);if(!Number.isInteger(offset)||offset<0||offset>100000)fail(400,'Invalid history page.');const rows=await all(db,"SELECT id,title,created,label,published,revision,origin FROM versions WHERE project_id=? AND id NOT LIKE 'draft-preview:%' ORDER BY created DESC,id DESC LIMIT 61 OFFSET ?",pid,offset);return json({versions:rows.slice(0,60),hasMore:rows.length>60});}
    if(['save','restore'].includes(action)&&req.method==='POST'){
-    let b=await body(req);if(action==='restore'){const v=await first(db,'SELECT * FROM versions WHERE id=? AND project_id=?',b.versionId,pid);if(!v)fail(404,'Version not found.');b={...v,revision:b.revision};}
+    let b=await body(req);if(action==='restore'){const v=await first(db,'SELECT * FROM versions WHERE id=? AND project_id=?',b.versionId,pid);if(!v||v.id.startsWith('draft-preview:'))fail(404,'Version not found.');b={...v,revision:b.revision};}
     validateSource(b);const title=text(b.title,'Site name'),description=typeof b.description==='string'?b.description.slice(0,180):'',vid=id();
+    const previewId='draft-preview:'+pid;
+    let thumbnail='';try{if(action==='save'&&p.owner===user.id)thumbnail=validateThumbnail(b.thumbnail);}catch{}
     const result=await db.batch([
      query(db,'INSERT INTO versions(id,project_id,source,css,kind,title,description,revision,created,label) SELECT ?,id,source,css,kind,title,description,revision,?,? FROM projects WHERE id=? AND revision=?',vid,now(),action==='restore'?'Before restore':'Saved draft',pid,b.revision),
-     query(db,'UPDATE projects SET source=?,css=?,kind=?,title=?,description=?,revision=revision+1,updated=? WHERE id=? AND revision=?',b.source,b.css,b.kind,title,description,now(),pid,b.revision),...autoBoard(pid,b.source,vid)
+     query(db,'UPDATE projects SET source=?,css=?,kind=?,title=?,description=?,revision=revision+1,updated=? WHERE id=? AND revision=?',b.source,b.css,b.kind,title,description,now(),pid,b.revision),...autoBoard(pid,b.source,vid),
+     ...(thumbnail?[query(db,`INSERT INTO versions(id,project_id,source,css,kind,title,description,revision,created,label,thumbnail)
+      SELECT ?,p.id,'','','html',p.title,'',p.revision,?,'Draft preview',? FROM projects p
+      WHERE p.id=? AND p.revision=? AND EXISTS(SELECT 1 FROM versions WHERE id=?)
+      ON CONFLICT(id) DO UPDATE SET thumbnail=excluded.thumbnail,revision=excluded.revision`,previewId,now(),thumbnail,pid,b.revision+1,vid)]:[])
     ],{activeProject:pid});if(!result[1].meta.changes)fail(409,'This site changed in another tab. Download your code, then reload before saving.');return json({project:await first(db,'SELECT * FROM projects WHERE id=?',pid)});
    }
    if(action==='publish'&&req.method==='POST'){

@@ -7,7 +7,7 @@ export function CodeViewer({path,api,Modal,onClose,Preview}){
  async function copy(){try{await navigator.clipboard.writeText(file==='css'?site.css:site.source);setNotice('Code copied.');}catch{code.current?.focus();code.current?.select();setNotice('Code selected. Use Copy on your device.');}}
  return <Modal title={site?'Code · '+site.title:'Website code'} onClose={onClose} wide><p>Read and copy this code. Changes here cannot edit the original website.</p>{error&&<p className="error-box">{error}</p>}{site&&<><div className="toolbar-actions">{Preview&&<button className="button" onClick={()=>setFile('preview')}>Preview website</button>}<button className="button" onClick={()=>setFile('source')}>{site.kind==='html'?'index.html':'App.jsx'}</button><button className="button" onClick={()=>setFile('css')}>styles.css</button><button className="button primary" disabled={file==='preview'} onClick={copy}>Copy {file==='css'?'CSS':'code'}</button></div>{file==='preview'&&Preview?<div className="shared-site-preview"><Preview source={site.source} css={site.css} kind={site.kind} title={site.title}/></div>:<textarea className="shared-code" aria-label="Read-only website code" readOnly ref={code} value={file==='css'?site.css:site.source}/>} {notice&&<p role="status">{notice}</p>}</>}</Modal>;
 }
-function DraftThumbnail({id,api,Preview}){
+export function DraftThumbnail({id,api,Preview}){
  const ref=useRef(null);
  const [site,setSite]=useState(null);
  useEffect(()=>{

@@ -12,7 +12,7 @@ const [entryPath,entryMeta]=Object.entries(frontend.metafile.outputs).find(([fil
 const html=(await readFile('src/index.html','utf8')).replace('/assets/app.js','/assets/'+path.basename(entryPath)).replace('/assets/app.css','/assets/'+path.basename(entryMeta.cssBundle));
 const assets={'/':{type:'text/html; charset=utf-8',body:html},'/assets/tailwind.js':{type:'text/javascript; charset=utf-8',body:tailwind}};
 const [settingsPath,settingsMeta]=Object.entries(frontend.metafile.outputs).find(([file,meta])=>meta.entryPoint==='src/home-settings.jsx'&&file.endsWith('.js'));
-assets['/assets/home-settings.js']={type:'text/javascript; charset=utf-8',body:'export { openSettings } from "./'+path.basename(settingsPath)+'";'};
+assets['/assets/home-settings.js']={type:'text/javascript; charset=utf-8',body:'export { openSettings, mountDraftPreview } from "./'+path.basename(settingsPath)+'";'};
 assets['/assets/home-settings.css']={type:'text/css; charset=utf-8',body:await readFile(settingsMeta.cssBundle,'utf8')};
 for(const f of await readdir('.local/build')){if(/\.(js|css)$/.test(f))assets['/assets/'+f]={type:f.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8',body:await readFile('.local/build/'+f,'utf8')};}
 await writeFile('dist/assets.mjs','export const assets='+JSON.stringify(assets)+';');

@@ -1,4 +1,4 @@
-import {classroomCards,openStaffWindow} from '/studio-collections.js';
+import {classroomCards} from '/studio-collections.js';
 const studioApi = '/web-hq/api';
 const endpoint = studioApi+'/studio/lab3d/images';
 const labels = {pending:'Awaiting review',approved:'Approved',rejected:'Rejected'};
@@ -219,6 +219,56 @@ export async function mountAccountImageReview({openGenerated}={}) {
   panel.querySelector('[data-refresh-images]').onclick = () => run(refreshPanel);
   more.onclick = () => run(() => load(nextOffset));
 
+  let staffPage;
+  function mountStaffPage(){
+    if(staffPage)return;
+    const page=document.createElement('main');
+    page.className='studio-print-room lab-review-page';
+    page.hidden=true;
+    const toolbar=document.createElement('div');toolbar.className='print-room-toolbar';
+    const label=document.createElement('div');label.className='print-room-tool';label.textContent='3D Lab';
+    const close=document.createElement('button');close.type='button';close.textContent='Close';
+    toolbar.append(label,close);
+    const heading=document.createElement('h1');heading.textContent='Approvals & credits';heading.tabIndex=-1;
+    const tabs=document.createElement('div');tabs.className='studio-review-tabs';tabs.setAttribute('aria-label','Review sections');
+    const approvals=document.createElement('button');approvals.type='button';approvals.textContent='Approvals';
+    const credits=document.createElement('button');credits.type='button';credits.textContent='Credits';
+    const refresh=panel.querySelector('[data-refresh-images]');
+    const images=document.createElement('section');
+    refresh.before(tabs,images);tabs.append(approvals,credits);
+    images.append(refresh,list,more);
+    const unavailable=document.createElement('p');unavailable.textContent='Generation credits are unavailable for this deployment.';
+    creditPanel.append(unavailable);
+    function selectSection(section){
+      const showingCredits=section==='credits';
+      approvals.setAttribute('aria-pressed',String(!showingCredits));
+      credits.setAttribute('aria-pressed',String(showingCredits));
+      images.hidden=showingCredits;creditPanel.hidden=!showingCredits;
+      unavailable.hidden=generationEnabled;
+    }
+    approvals.onclick=()=>selectSection('approvals');
+    credits.onclick=()=>selectSection('credits');
+    panel.classList.add('print-room-card');panel.open=true;
+    page.append(toolbar,heading,panel);document.body.append(page);
+    function syncPage(){
+      const active=new URL(location.href).searchParams.get('view')==='approvals';
+      page.hidden=!active;panel.hidden=!active;
+      document.body.classList.toggle('lab-review-mode',active);
+      if(active){selectSection('approvals');heading.focus();}
+    }
+    function navigate(active){
+      const url=new URL(location.href);
+      if(active)url.searchParams.set('view','approvals');else url.searchParams.delete('view');
+      history.pushState(null,'',url);syncPage();window.scrollTo(0,0);
+      if(!active)teacherButton.focus();
+    }
+    close.onclick=()=>navigate(false);
+    teacherButton.onclick=()=>navigate(true);
+    window.addEventListener('popstate',syncPage);
+    staffPage=page;
+    syncPage();
+  }
+
   async function syncAccess(){
   try {
     const mode = await jsonRequest(studioApi+'/studio/lab3d?status=1');
@@ -227,16 +277,16 @@ export async function mountAccountImageReview({openGenerated}={}) {
     generationEnabled = mode.generationEnabled;
     creditPanel.hidden = !generationEnabled;
     teacherButton.hidden=student;
-    teacherButton.onclick=()=>openStaffWindow(panel,'3D Lab approvals and credits');
     form.hidden = !student;
     classPicker.closest('label').hidden = student;
-    panel.hidden = !student&&!panel.closest('dialog');
+    if(student)panel.hidden=false;
     await run(async () => {
       if (!student) {
         const {classes} = await jsonRequest(studioApi+'/me');
         classPicker.replaceChildren();
         for (const classroom of classes) classPicker.add(new Option(classroom.name,classroom.id));
         if(!panel.querySelector('.studio-class-list'))classroomCards({panel,classroom:classPicker,classes,onSelect:()=>run(refreshPanel),action:'View approvals & credits'});
+        mountStaffPage();
         return;
       }
       await refreshPanel();

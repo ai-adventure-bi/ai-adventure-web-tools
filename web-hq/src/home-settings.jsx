@@ -1,3 +1,5 @@
+import {DraftThumbnail} from './website-lists.jsx';
+import {Preview} from './preview.jsx';
 import React,{useState,useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
 import {api,post} from './api-client.mjs';
@@ -22,4 +24,10 @@ export function openSettings(initialTab,onChanged){
  const root=createRoot(host);
  function close(){root.unmount();host.remove();}
  root.render(<Settings initialTab={initialTab} onClose={close} onChanged={onChanged} onSignedOut={()=>{close();onChanged();}}/>);
+}
+
+export function mountDraftPreview(host,id){
+ const root=createRoot(host);
+ root.render(<DraftThumbnail id={id} api={api} Preview={Preview}/>);
+ return ()=>root.unmount();
 }
