@@ -27,3 +27,12 @@ input:not([type=checkbox]),select{min-height:44px;background:#fff;color:var(--in
 .image-upload-spinner{width:20px;height:20px;flex:none;border:3px solid #a6cde5;border-top-color:#2877a9;border-radius:50%;animation:image-upload-spin .8s linear infinite}
 @keyframes image-upload-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.image-upload-spinner{animation:none}}
+
+.library-class-browser{width:100%;min-width:0;border-top:1px solid var(--line);padding-top:8px}
+.library-class-browser details{border:1px solid var(--line);border-radius:8px;margin-top:8px;padding:7px;background:white}
+.library-sample-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:6px;margin:8px 0;max-height:260px;overflow:auto}
+.library-sample-grid label{display:grid;grid-template-columns:1fr;margin:0;padding:4px;gap:4px;border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.library-sample-grid input{width:auto;justify-self:start;margin:0}
+.library-sample-grid img{width:100%;height:54px;object-fit:contain}
+.library-sample-actions{display:flex;flex-wrap:wrap;gap:6px}
+.library-class-browser p:empty{display:none}

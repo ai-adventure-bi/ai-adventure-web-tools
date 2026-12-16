@@ -258,6 +258,106 @@ async function datasetRequest(path='',method='GET',body){
  return data;
 }
 const datasetStatus=text=>{$('dataset-status').textContent=text;$('save-feedback').textContent=text;};
+function libraryButton(label,action){
+ const button=document.createElement('button');
+ button.type='button';button.textContent=label;button.onclick=action;
+ return button;
+}
+function datasetClassBrowser(id,owner){
+ const details=document.createElement('details');
+ details.className='library-class-browser';
+ const summary=document.createElement('summary');
+ summary.textContent='Browse classes';
+ const content=document.createElement('div');
+ details.append(summary,content);
+ let loading=false;
+ details.ontoggle=async()=>{
+  if(!details.open){content.replaceChildren();return;}
+  if(loading||account!==owner)return;
+  loading=true;content.textContent='Loading classes…';
+  try{
+   const dataset=await datasetRequest('/'+id);
+   if(account!==owner||!details.isConnected||!details.open)return;
+   content.replaceChildren(...dataset.classes.map(group=>libraryClass(dataset,group,owner)));
+  }catch(error){
+   if(account===owner&&details.open)content.textContent=error.message;
+  }finally{loading=false;}
+ };
+ return details;
+}
+function libraryClass(dataset,group,owner){
+ const details=document.createElement('details');
+ const summary=document.createElement('summary');
+ summary.textContent=group.name+' · '+group.examples.length+' samples';
+ const panel=document.createElement('div');
+ details.append(summary,panel);
+ if(!group.examples.length){panel.textContent='No samples in this class.';return details;}
+ const selected=new Set();
+ const gallery=document.createElement('div');
+ gallery.className='library-sample-grid';
+ const controls=document.createElement('div');
+ controls.className='library-sample-actions';
+ const notice=document.createElement('p');
+ notice.setAttribute('role','status');
+ let busy=false;
+ const use=libraryButton('Use whole class',()=>copy(false));
+ const download=libraryButton('Download whole class',()=>copy(true));
+ function update(){
+  const label=selected.size?selected.size+' selected':'whole class';
+  use.textContent='Use '+label;download.textContent='Download '+label;
+ }
+ details.ontoggle=()=>{
+  if(!details.open||gallery.childElementCount)return;
+  group.previews.forEach((src,index)=>{
+   const tile=document.createElement('label');
+   const check=document.createElement('input');
+   check.type='checkbox';check.setAttribute('aria-label','Select sample '+(index+1)+' from '+group.name);
+   const img=document.createElement('img');
+   img.src=src;img.loading='lazy';img.alt=(dataset.mode==='image'?'Image ':'Spectrogram ')+(index+1);
+   check.onchange=()=>{if(check.checked)selected.add(index);else selected.delete(index);update();};
+   tile.append(check,img);gallery.append(tile);
+  });
+ };
+ async function copy(downloadOnly){
+  if(busy||datasetBusy||uploading||training||account!==owner)return;
+  const indices=selected.size?[...selected].sort((a,b)=>a-b):group.examples.map((_,i)=>i);
+  busy=true;use.disabled=download.disabled=true;
+  await datasetOperation(async()=>{
+   try{
+    notice.textContent=downloadOnly?'Preparing class download…':'Copying samples…';
+    const current=await datasetRequest('/'+dataset.id);
+    if(account!==owner||!panel.isConnected)return;
+    const source=current.classes.find(c=>c.id===group.id);
+    if(!source||indices.some(i=>i>=source.examples.length))throw Error('This class changed. Reopen the class browser.');
+    const data={type:'studio-ml-class',version:current.version,engine:current.engine,dim:current.dim,mode:current.mode,name:source.name,
+     examples:indices.map(i=>source.examples[i]),previews:indices.map(i=>source.previews[i])};
+    if(downloadOnly){
+     downloadJson(data.name+'-dataset.json',data);notice.textContent='Class download ready.';return;
+    }
+    if(data.mode!==mode)throw Error('Choose the matching '+data.mode+' model type first, then return to the library.');
+    const background=mode==='sound'&&isBackground(data.name);
+    const matching=classes.find(c=>background?isBackground(c.name):c.name.trim().toLowerCase()===data.name.trim().toLowerCase());
+    const target=matching||classes.find(c=>!c.examples.length&&/^Class \d+$/.test(c.name));
+    if(!target&&classes.length>=6)throw Error('This project already has six classes.');
+    if((target?.examples.length||0)+data.examples.length>MAX_EXAMPLES)throw Error('This class would exceed '+MAX_EXAMPLES+' samples. Select fewer samples.');
+    const generation=epoch;
+    const {dim}=await prepareEngine(mode);
+    if(data.version===4&&(data.engine!==ENGINE[mode]||data.dim!==dim))throw Error('Incompatible model engine.');
+    const examples=data.version===4?data.examples.map(value=>decode(value,dim)):await convertLegacy(data.previews,mode);
+    if(account!==owner||generation!==epoch)return;
+    const destination=target||makeClass(data.name);
+    if(!target)classes.push(destination);
+    destination.name=data.name;
+    destination.examples.push(...examples);destination.previews.push(...data.previews);
+    activeClass=destination.id;invalidate();renderClasses();showView('workspace');setStep('collect');
+    status('Added '+examples.length+' samples to '+destination.name+'.');
+   }catch(error){if(account===owner)notice.textContent=error.message;}
+  });
+  busy=false;use.disabled=download.disabled=false;
+ }
+ controls.append(use,download);panel.append(gallery,controls,notice);
+ return details;
+}
 async function listDatasets(){
  const owner=account;
  try{
@@ -268,7 +368,7 @@ async function listDatasets(){
    const row=document.createElement('div');row.className='saved-row';
    const name=document.createElement('strong');name.textContent=d.title+' | '+d.mode+' | '+(d.mine?'You':d.owner_name)+' | '+d.visibility;
    const button=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=fn;row.append(b);};
-   name.textContent=d.title;const meta=document.createElement('small');meta.textContent=(d.mode==='sound'?'Sound model':'Image model')+' · '+(d.mine?'You':d.owner_name)+' · '+d.visibility;row.append(name,meta);button('Open group',()=>openDataset(d.id));
+   name.textContent=d.title;const meta=document.createElement('small');meta.textContent=(d.mode==='sound'?'Sound model':'Image model')+' · '+(d.mine?'You':d.owner_name)+' · '+d.visibility;row.append(name,meta);button('Open group',()=>openDataset(d.id));row.append(datasetClassBrowser(d.id,owner));
    if(d.mine){button('Delete',()=>deleteDataset(d.id));if(account.role==='student')button(d.visibility==='private'?'Request sharing':'Withdraw sharing',()=>shareDataset(d.id,d.visibility==='private'?'share':'withdraw'));}
    if(account.role!=='student'&&d.visibility==='pending'){button('Approve',()=>shareDataset(d.id,'approve'));button('Decline',()=>shareDataset(d.id,'reject'));}
    if(account.role!=='student'&&d.visibility==='shared')button('Remove from classroom',()=>shareDataset(d.id,'unshare'));
