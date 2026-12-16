@@ -59,6 +59,35 @@ test('teachers can provision a classroom batch atomically and recover from a key
  }finally{f.DB.close();}
 });
 
+test('Quake Quest verifies and saves each case once per account',async()=>{
+ const f=await fixture();
+ const original=globalThis.fetch;
+ try{
+  const a=await f.login('pupil'),b=await f.login('visitor');
+  const quake=async(cookie,input)=>{
+   const response=await api(new Request('https://test/api/studio/quake/progress',{
+    method:input?'POST':'GET',headers:{origin:'https://test','content-type':'application/json',...(cookie?{cookie}:{})},
+    body:input?JSON.stringify(input):undefined
+   }),{DB:f.DB,QUAKE_BACKEND_URL:'https://quake.test',QUAKE_PROXY_TOKEN:'fixture'});
+   return {status:response.status,body:await response.json()};
+  };
+  globalThis.fetch=async url=>{
+   assert.equal(new URL(url).pathname,'/api/quake-quest/investigation/reveal');
+   return Response.json({id:'case-one',lat:54,lon:-2,arrivals:[1,2,3]});
+  };
+  assert.equal((await quake(null)).body.account,null);
+  const attempt={account:'pupil',caseId:'case-one',guess:{lat:54,lon:-2},count:3};
+  assert.equal((await quake(b,attempt)).status,409);
+  assert.equal((await quake(a,{...attempt,caseId:'other-case'})).status,502);
+  assert.deepEqual((await quake(a,attempt)).body,{account:'pupil',score:1000,solved:1,earned:1000});
+  assert.equal((await quake(a,attempt)).body.earned,0);
+  assert.equal((await quake(await f.login('pupil'))).body.score,1000);
+  assert.equal((await quake(b)).body.score,0);
+  const second=await quake(b,{...attempt,account:'visitor',guess:{lat:-54,lon:2}});
+  assert.equal(second.body.score,0);assert.equal(second.body.solved,1);
+ }finally{globalThis.fetch=original;f.DB.close();}
+});
+
 async function fixture(){
  const DB=localDatabase(),pw=await hashPassword('testing-password');
  for(const [id,role,cid]of [['admin','admin',null],['teacher','teacher',null],['foreign','teacher',null],['pupil','student','oak'],['visitor','student','pine']])DB.raw.prepare('INSERT INTO users(id,username,name,password,role,class_id,permanent_id,vault_id) VALUES(?,?,?,?,?,?,?,?)').run(id,id,id,pw,role,cid,'permanent:'+id,'vault:'+id);

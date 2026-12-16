@@ -32,3 +32,5 @@
 
 @media(max-width:1100px){.invest-header-navigation{gap:8px}}
 @media(max-width:760px){.invest-header-navigation{order:3;width:100%;margin:0}.investigation-shell .invest-case-selector .mission-chooser{max-height:60dvh}}
+
+.invest-progress-notice{position:fixed;z-index:50;right:16px;bottom:16px;width:min(340px,calc(100% - 32px));padding:12px 16px;border:1px solid #ffad8e;border-radius:12px;background:#241a17;color:#fff4e6}.invest-progress-notice p{margin:0 0 8px}.invest-progress-notice button{padding:7px 11px;border-radius:7px;border:1px solid #ffad8e;background:#402820;color:inherit;cursor:pointer}

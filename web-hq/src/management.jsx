@@ -1,3 +1,4 @@
+import {Pencil} from 'lucide-react';
 import {StudioPolicy} from './studio-policy.jsx';
 import React,{useState,useEffect,useRef} from 'react';
 
@@ -10,7 +11,11 @@ export function Management({me,api,post,Modal,Button,onClose,onRefresh,onPasswor
  const field=(name,label,type='text',value='',required=true)=><label>{label}<input name={name} type={type} defaultValue={value} required={required} autoComplete={type==='password'?'new-password':'off'} maxLength={name==='name'?80:100}/></label>;
  const form=(title,path,children,extra={})=><form className="add-student" onSubmit={e=>{e.preventDefault();const f=e.currentTarget,b={...Object.fromEntries(new FormData(f)),...extra};if(f.querySelector('[name=teacherIds]'))b.teacherIds=new FormData(f).getAll('teacherIds');if(f.elements.shared)b.shared=f.elements.shared.checked;run(async()=>{await post(path,b);if(path.endsWith('/key'))setChecks(old=>{const next={...old};delete next[path.split('/')[2]];return next;});if(path===`/users/${me.user.id}/password`){onPasswordChanged();return 'signed-out';}if(['/staff','/schools','/classes'].includes(path)||path.endsWith('/students'))f.reset();});}}><h3>{title}</h3><div className="form-grid">{children}</div><Button className="primary" disabled={busy}>Save</Button></form>;
  async function checkConnection(u){setChecks(old=>({...old,[u.id]:{state:'checking'}}));try{const result=await post('/users/'+u.id+'/heyotto-check');setChecks(old=>({...old,[u.id]:{state:'verified',at:result.checkedAt}}));}catch(e){setChecks(old=>({...old,[u.id]:{state:'failed',message:e.message}}));}}
- const accountRows=users=><div className="roster">{users.map(u=><div className="roster-row" key={u.id}><span className="roster-name"><strong>{u.name}</strong><small>{u.username} · {u.role}{u.disabled?' · disabled':''}</small></span>{u.role==='student'&&<span className={'heyotto-roster '+(checks[u.id]?.state==='verified'?'verified':u.keySaved?'saved':'missing')} title={checks[u.id]?.message||'A saved key is not proof that the provider is currently available.'}>{checks[u.id]?.state==='verified'?'HeyOtto verified':checks[u.id]?.state==='failed'?'HeyOtto check failed':checks[u.id]?.state==='checking'?'Checking…':u.keySaved?'HeyOtto key saved':'No HeyOtto key'}</span>}{u.role==='student'&&u.keySaved&&!u.disabled&&<Button disabled={checks[u.id]?.state==='checking'} onClick={()=>{if(confirm('Check this account with a short HeyOtto request? This may use a small amount of credit.'))checkConnection(u);}}>Check connection</Button>}<Button onClick={()=>setEdit(u)}>Edit account</Button></div>)}</div>;
+ function updateRoster(id,changes){
+  const update=rows=>rows.map(row=>row.id===id?{...row,...changes}:row);
+  setRoster(update);setStaff(update);void onRefresh().catch(e=>setError(e.message));
+ }
+ const accountRows=users=><div className="roster">{users.map(u=><div className="roster-row" key={u.id}><RosterName account={u} post={post} onSaved={updateRoster}/>{u.role==='student'&&<span className={'heyotto-roster '+(checks[u.id]?.state==='verified'?'verified':u.keySaved?'saved':'missing')} title={checks[u.id]?.message||'A saved key is not proof that the provider is currently available.'}>{checks[u.id]?.state==='verified'?'HeyOtto verified':checks[u.id]?.state==='failed'?'HeyOtto check failed':checks[u.id]?.state==='checking'?'Checking…':u.keySaved?'HeyOtto key saved':'No HeyOtto key'}</span>}{u.role==='student'&&!u.keySaved&&<RosterKey account={u} post={post} onSaved={updateRoster}/>}{u.role==='student'&&u.keySaved&&!u.disabled&&<Button disabled={checks[u.id]?.state==='checking'} onClick={()=>{if(confirm('Check this account with a short HeyOtto request? This may use a small amount of credit.'))checkConnection(u);}}>Check connection</Button>}<Button onClick={()=>setEdit(u)}>Edit account</Button></div>)}</div>;
  const assignments=(c={})=><><fieldset className="teacher-choices"><legend>Teachers</legend>{staff.filter(u=>!u.disabled||(c.teacherIds||[c.teacher]).includes(u.id)).map(u=><label key={u.id}><input type="checkbox" name="teacherIds" value={u.id} defaultChecked={(c.teacherIds||[c.teacher||me.user.id]).includes(u.id)} disabled={u.disabled}/> {u.name} ({u.role}){u.disabled?' · disabled':''}</label>)}</fieldset></>;;
  return <Modal title={admin?'Studio settings':'My classrooms'} onClose={onClose} wide><div className="toolbar-actions">{[['classes','Classrooms'],['tools','Classroom tool access'],...(admin?[['staff','Staff']]:[]),['account','My account']].map(([id,label])=><Button key={id} className={tab===id?'primary':''} onClick={()=>setTab(id)}>{label}</Button>)}</div>{error&&<p className="error-box" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
  {['classes','tools'].includes(tab)&&<label>Classroom / school<select value={cid} disabled={busy} onChange={e=>{setEdit(null);setCid(e.target.value);}}><option value="">Choose a classroom</option>{me.classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
@@ -24,6 +29,45 @@ export function Management({me,api,post,Modal,Button,onClose,onRefresh,onPasswor
  {tab==='account'&&accountRows([me.user])}
  {edit&&<Modal title={`Account · ${edit.name}`} onClose={()=>setEdit(null)} wide>{error&&<p className="error-box" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}<p>{edit.role==='student'?`Permanent ID / login: ${edit.permanentId}`:'Changing a username keeps the same websites and HeyOtto connection.'}</p><div className="account-editor-grid">{form('Name and login',`/users/${edit.id}`,<>{field('name','Name','text',edit.name)}{edit.role!=='student'&&field('username','Username','text',edit.username)}{admin&&edit.role!=='student'&&<label>Role<select name="role" defaultValue={edit.role}><option value="teacher">Teacher</option><option value="admin">Admin</option></select></label>}</>)}{form('Change password',`/users/${edit.id}/password`,<>{edit.id===me.user.id&&field('currentPassword','Current password','password')}{field('password','New password','password')}</>)}{form('HeyOtto connection',`/users/${edit.id}/key`,field('key','API key','password'))}</div>{edit.id!==me.user.id&&<Button disabled={busy} onClick={()=>run(async()=>{await post(`/users/${edit.id}/disabled`,{disabled:!edit.disabled});setEdit(null);})}>{edit.disabled?'Enable account':'Disable account'}</Button>}</Modal>}
  </Modal>;
+}
+
+function RosterName({account,post,onSaved}){
+ const [editing,setEditing]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ async function save(event){
+  event.preventDefault();
+  const name=new FormData(event.currentTarget).get('name').trim();
+  if(!name){setError('Enter a display name.');return;}
+  if(name===account.name){setEditing(false);return;}
+  setBusy(true);setError('');
+  try{await post('/users/'+account.id,{name});onSaved(account.id,{name});setEditing(false);}
+  catch(e){setError(e.message);}
+  finally{setBusy(false);}
+ }
+ return <div className="roster-name">
+  {editing?<form className="roster-quick-form" onSubmit={save}>
+   <input name="name" aria-label={'Display name for '+account.username} defaultValue={account.name} autoFocus required maxLength={80} disabled={busy} onKeyDown={e=>{if(e.key==='Escape'&&!busy){e.stopPropagation();setEditing(false);setError('');}}}/>
+   <button className="button" disabled={busy}>Save</button>
+   <button className="button" type="button" disabled={busy} onClick={()=>{setEditing(false);setError('');}}>Cancel</button>
+  </form>:<div className="roster-name-line"><strong>{account.name}</strong><button className="roster-pencil" type="button" aria-label={'Edit display name for '+account.username} onClick={()=>setEditing(true)}><Pencil size={14}/></button></div>}
+  <small>{account.username} · {account.role}{account.disabled?' · disabled':''}</small>
+  {error&&<small role="alert">{error}</small>}
+ </div>;
+}
+
+function RosterKey({account,post,onSaved}){
+ const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ async function save(event){
+  event.preventDefault();
+  const form=event.currentTarget,key=new FormData(form).get('key').trim();
+  setBusy(true);setError('');
+  try{await post('/users/'+account.id+'/key',{key});form.reset();onSaved(account.id,{keySaved:true});}
+  catch(e){setError(e.message);}
+  finally{setBusy(false);}
+ }
+ return <div className="roster-key"><form className="roster-quick-form" onSubmit={save}>
+  <input type="password" name="key" aria-label={'HeyOtto API key for '+account.username} placeholder="Paste API key" autoComplete="off" required minLength={8} maxLength={1000} disabled={busy}/>
+  <button className="button" disabled={busy}>{busy?'Saving…':'Save key'}</button>
+ </form>{error&&<small role="alert">{error}</small>}</div>;
 }
 
 function StudentSetup({cid,Button,busy,post,run}){
@@ -44,7 +88,7 @@ function StudentSetup({cid,Button,busy,post,run}){
    run(async()=>{
     const result=await post(`/classes/${cid}/${batch?'student-batch':'students'}`,batch?{...values,start:Number(start),count:Number(count)}:values);
     form.reset();
-    if(batch)return `${result.created} students added. Use Edit account in the roster to set names and HeyOtto keys.`;
+    if(batch)return `${result.created} students added. Set names and HeyOtto keys directly in the roster.`;
     return result.keySaved===false?'Student added. The HeyOtto key could not be saved. Use Edit account to retry.':'Student added.';
    });
   }}>

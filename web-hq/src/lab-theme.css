@@ -51,3 +51,11 @@ label{font-size:14px;font-weight:750;letter-spacing:0}input:not([type=checkbox])
 .student-setup .form-grid{margin:12px 0}
 .student-batch-preview{margin:0 0 12px;color:var(--muted);overflow-wrap:anywhere}
 @media(max-width:620px){.student-setup .form-grid{grid-template-columns:minmax(0,1fr)}}
+
+.roster-name-line,.roster-quick-form{display:flex;align-items:center;gap:6px}
+.roster-pencil{display:inline-grid;place-items:center;padding:4px;min-width:30px;min-height:30px;border-radius:6px}
+@media(hover:hover){.roster-pencil{opacity:0}.roster-row:hover .roster-pencil,.roster-row:focus-within .roster-pencil{opacity:1}}
+.roster-quick-form input:not([type=checkbox]){width:clamp(90px,13vw,160px);padding:6px 8px;min-height:38px;font-size:13px;margin:0}
+.roster-quick-form .button{min-height:38px;padding:6px 9px;font-size:12px}
+.roster-key small,.roster-name small[role=alert]{color:#8c272e}
+@media(max-width:650px){.roster-row{flex-wrap:wrap}.roster-quick-form{flex-wrap:wrap}}
