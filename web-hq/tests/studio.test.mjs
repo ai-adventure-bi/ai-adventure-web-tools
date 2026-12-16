@@ -31,10 +31,14 @@ test('ownership, class access, publication snapshots, stale saves and restoratio
  assert.equal((await f.request(`/projects/${pid}/save`,{method:'POST',cookie:a,data:{...p,title:'Stale'}})).status,409);
  assert.equal((await f.request(`/projects/${pid}/publish`,{method:'POST',cookie:a,data:{revision:0}})).status,409);
  assert.equal((await f.request(`/projects/${pid}/publish`,{method:'POST',cookie:a,data:{revision:1}})).status,200);
+ assert.equal((await f.request('/my-projects',{cookie:a})).data.projects[0].has_draft_update,0);
  const publishedUrl=`/published/oak/${p.slug}`;
  assert.equal((await f.request(publishedUrl,{cookie:b})).data.site.title,'Version one');
  const draft=await f.request(`/projects/${pid}/save`,{method:'POST',cookie:a,data:{...saved.data.project,title:'Private draft two',source:starter('blank'),description:'Do not disclose'}});assert.equal(draft.status,200);
  assert.equal((await f.request(publishedUrl,{cookie:b})).data.site.title,'Version one');
+ assert.equal((await f.request('/my-projects',{cookie:a})).data.projects[0].has_draft_update,1);
+ assert.equal((await f.request('/drafts/'+pid,{cookie:a})).data.site.title,'Private draft two');
+ assert.equal((await f.request('/drafts/'+pid,{cookie:b})).status,404);
  const gallery=await f.request('/classes/oak/projects',{cookie:b});assert.equal(gallery.data.projects[0].title,'Version one');assert.ok(!JSON.stringify(gallery.data).includes('Do not disclose'));
  assert.equal((await f.request(publishedUrl,{cookie:c})).status,404);
  const history=(await f.request(`/projects/${pid}/versions`,{cookie:a})).data.versions;
