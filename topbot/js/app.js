@@ -1,3 +1,4 @@
+import {requireStudioLogin,studioUser} from '/studio-login.js';
 import {mountAccountSaves} from './account-saves.js';
 import {sharedRequest,allRecords,hasAdminSession,rememberAdminSession,forgetAdminSession} from './shared-storage.js';
 import {buildThemeGeometry,forms,themeDefaults} from './themes.js';
@@ -227,35 +228,34 @@ if (typeof filamentChoice !== 'undefined' && filamentChoice) {
 
 return true;}catch(e){message.className='message error';message.textContent=e instanceof SyntaxError?'That JSON has a formatting error. Check commas and quotes.':e.message;return false;}}
 
-const aiPrompt=document.querySelector('#aiPrompt'),askOtto=document.querySelector('#askOtto'),newAiChat=document.querySelector('#newAiChat'),undoAi=document.querySelector('#undoAi'),aiStatus=document.querySelector('#aiStatus'),changeAccess=document.querySelector('#changeAccess'),accessGate=document.querySelector('#accessGate'),accessForm=document.querySelector('#accessForm'),heyottoKey=document.querySelector('#heyottoKey'),showKey=document.querySelector('#showKey'),manualMode=document.querySelector('#manualMode'),accessError=document.querySelector('#accessError');
+const aiPrompt=document.querySelector('#aiPrompt'),askOtto=document.querySelector('#askOtto'),newAiChat=document.querySelector('#newAiChat'),undoAi=document.querySelector('#undoAi'),aiStatus=document.querySelector('#aiStatus'),changeAccess=document.querySelector('#changeAccess');
 
-let aiMessages=[],aiConversationId='',previousAiRecipe=null,sessionApiKey='',aiEnabled=false;
+let aiMessages=[],aiConversationId='',previousAiRecipe=null,aiOwner=null,aiEnabled=false;
 
 function setAiStatus(text,type=''){aiStatus.textContent=text;aiStatus.className=`ai-status ${type}`.trim();}
 
-function cleanApiKey(value){return String(value||'').replace(/^Bearer\s+/i,'').replace(/[^\x21-\x7E]/g,'');}
-
-function setAiEnabled(enabled){aiEnabled=enabled;aiPrompt.disabled=!enabled;askOtto.disabled=!enabled;newAiChat.disabled=!enabled;if(enabled){setAiStatus('Connected for this browser tab. Your key will not be saved.','ok');}else{resetAiChat();setAiStatus('Manual mode — sliders, 3D preview and STL download are ready.');}}
-
-function openAccessGate(){accessError.textContent='';heyottoKey.value='';heyottoKey.type='password';showKey.textContent='Show';showKey.setAttribute('aria-pressed','false');accessGate.hidden=false;requestAnimationFrame(()=>heyottoKey.focus());}
-
-function closeAccessGate(){accessGate.hidden=true;}
-
-accessForm.addEventListener('submit',event=>{event.preventDefault();const key=cleanApiKey(heyottoKey.value);if(!/^ak_[A-Za-z0-9._~-]{8,}$/.test(key)){accessError.textContent='That does not look like a HeyOtto API key. It should begin with ak_.';heyottoKey.focus();return;}sessionApiKey=key;heyottoKey.value='';resetAiChat();setAiEnabled(true);closeAccessGate();aiPrompt.focus();});
-
-manualMode.addEventListener('click',()=>{sessionApiKey='';setAiEnabled(false);closeAccessGate();});
-
-showKey.addEventListener('click',()=>{const showing=heyottoKey.type==='text';heyottoKey.type=showing?'password':'text';showKey.textContent=showing?'Show':'Hide';showKey.setAttribute('aria-pressed',String(!showing));heyottoKey.focus();});
-
+function setAiEnabled(enabled){
+ aiEnabled=enabled;aiPrompt.disabled=!enabled;askOtto.disabled=!enabled;newAiChat.disabled=!enabled;
+ setAiStatus(enabled?'Ready with your linked HeyOtto account.':'Manual mode. Choose Access to use linked HeyOtto.',enabled?'ok':'');
+}
+function applyStudioUser(user){
+ if(aiOwner!==user?.id){resetAiChat();aiOwner=user?.id||null;}
+ setAiEnabled(!!user?.keySaved);
+ if(user&&!user.keySaved)setAiStatus('Ask your teacher to link HeyOtto to your Studio account.');
+}
+async function openAccessGate(){
+ try{applyStudioUser(await requireStudioLogin());if(aiEnabled)aiPrompt.focus();}
+ catch(error){setAiStatus(error.message,'error');}
+}
 changeAccess.addEventListener('click',openAccessGate);
-
-window.addEventListener('pagehide',()=>{sessionApiKey='';});
+void studioUser().then(applyStudioUser).catch(()=>setAiEnabled(false));
+window.addEventListener('pageshow',event=>{if(event.persisted)void studioUser().then(applyStudioUser).catch(()=>applyStudioUser(null));});
 
 function parseOttoRecipe(content){if(typeof content!=='string')throw Error('Otto returned an empty response.');let text=content.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');const first=text.indexOf('{'),last=text.lastIndexOf('}');if(first<0||last<first)throw Error('Otto did not return a JSON recipe.');const raw=upgradeRecipe(JSON.parse(text.slice(first,last+1)),DEFAULT);if(!PRESETS[raw.toyType])throw Error('Otto returned an unknown toy type.');const wanted=Object.keys(PRESETS[raw.toyType]).sort(),received=Object.keys(raw).sort();if(wanted.join('|')!==received.filter(k=>!['design','material','rainbowPhase','paint'].includes(k)).join('|'))throw Error('Otto returned missing or unfamiliar recipe fields. Please try again.');return validate(raw);}
 
 function changeSummary(before,after){const changed=Object.keys(after).filter(key=>before[key]!==after[key]);if(!changed.length)return 'Otto kept the current design.';const names=changed.slice(0,4).map(labelize);return `Changed ${names.join(', ')}${changed.length>4?` and ${changed.length-4} more`:''}.`;}
 
-async function askOttoForDesign(){if(!aiEnabled||!sessionApiKey){setAiStatus('Choose Access and enter a HeyOtto key to use AI design.','error');openAccessGate();return;}const request=aiPrompt.value.trim();if(!request){setAiStatus('Describe what you would like Otto to change.','error');aiPrompt.focus();return;}let before;try{before=validate(JSON.parse(editor.value));}catch(error){setAiStatus(`Fix the current recipe first: ${error.message}`,'error');return;}askOtto.disabled=true;aiPrompt.disabled=true;setAiStatus('Otto is imagining your toy…');const nextMessages=[...aiMessages,{role:'user',content:request}];try{const response=await fetch('/api/design',{method:'POST',headers:{'content-type':'application/json','x-heyotto-api-key':sessionApiKey},body:JSON.stringify({messages:nextMessages,current_recipe:{...before,paint:undefined,...(before.design?{design:{...before.design,paint:{strokes:[]}}}:{})},conversation_id:aiConversationId||undefined})});const data=await response.json().catch(()=>({error:'TopBot could not read the API response.'}));if(!response.ok)throw Error(data.error||'Otto could not complete that design.');const recipe=parseOttoRecipe(data.content);if(before.design&&recipe.design)recipe.design.paint=before.design.paint;if(before.paint)recipe.paint=before.paint;previousAiRecipe=before;aiMessages=[...nextMessages,{role:'assistant',content:data.content}];aiConversationId=data.conversation_id||aiConversationId;editor.value=JSON.stringify(recipe,null,2);document.querySelector('#toyType').value=recipe.toyType;regenerate(true);undoAi.classList.remove('hidden');aiPrompt.value='';setAiStatus(changeSummary(before,recipe),'ok');}catch(error){const hint=location.protocol==='file:'?' Open TopBot using start-topbot.ps1, not by double-clicking index.html.':'';setAiStatus(`${error.message}${hint}`,'error');}finally{askOtto.disabled=!aiEnabled;aiPrompt.disabled=!aiEnabled;if(aiEnabled)aiPrompt.focus();}}
+async function askOttoForDesign(){if(!aiEnabled){await openAccessGate();return;}const request=aiPrompt.value.trim();if(!request){setAiStatus('Describe what you would like Otto to change.','error');aiPrompt.focus();return;}let before;try{before=validate(JSON.parse(editor.value));}catch(error){setAiStatus(`Fix the current recipe first: ${error.message}`,'error');return;}askOtto.disabled=true;aiPrompt.disabled=true;setAiStatus('Otto is imagining your toy…');const nextMessages=[...aiMessages,{role:'user',content:request}];try{const response=await fetch('/web-hq/api/studio/topbot/design',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({messages:nextMessages,current_recipe:{...before,paint:undefined,...(before.design?{design:{...before.design,paint:{strokes:[]}}}:{})},conversation_id:aiConversationId||undefined})});const data=await response.json().catch(()=>({error:'TopBot could not read the API response.'}));if(!response.ok){if(response.status===401)applyStudioUser(null);throw Error(data.error||'Otto could not complete that design.');}const recipe=parseOttoRecipe(data.content);if(before.design&&recipe.design)recipe.design.paint=before.design.paint;if(before.paint)recipe.paint=before.paint;previousAiRecipe=before;aiMessages=[...nextMessages,{role:'assistant',content:data.content}];aiConversationId=data.conversation_id||aiConversationId;editor.value=JSON.stringify(recipe,null,2);document.querySelector('#toyType').value=recipe.toyType;regenerate(true);undoAi.classList.remove('hidden');aiPrompt.value='';setAiStatus(changeSummary(before,recipe),'ok');}catch(error){const hint=location.protocol==='file:'?' Open TopBot using start-topbot.ps1, not by double-clicking index.html.':'';setAiStatus(`${error.message}${hint}`,'error');}finally{askOtto.disabled=!aiEnabled;aiPrompt.disabled=!aiEnabled;if(aiEnabled)aiPrompt.focus();}}
 
 function resetAiChat(){aiMessages=[];aiConversationId='';previousAiRecipe=null;undoAi.classList.add('hidden');setAiStatus('Fresh conversation started. Otto will use the design currently on screen.','ok');}
 

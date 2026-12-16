@@ -1,3 +1,4 @@
+import {requireStudioLogin} from '/studio-login.js';
 import {mountWorkshopPrintRoom} from './account-print-room.js';
 import {readStoredProject} from './files.js';
 
@@ -68,6 +69,7 @@ export async function mountAccountProjects({read, opened, beforeOpen, saved, sho
   }
 
   start.addEventListener('click', () => run(async () => {
+    const user=await requireStudioLogin();if(!user)return;
     showWorkshop();
     panel.open = true;
     await refresh();
@@ -109,13 +111,20 @@ export async function mountAccountProjects({read, opened, beforeOpen, saved, sho
     notice.textContent = result.status === 'printed' ? 'This model is already marked printed.' : 'This model is in your classroom Print Room.';
   }));
 
-  try {
+  let staffMounted=false;
+  async function syncAccess(){
+   try {
     const mode = await status();
-    if (!mode.enabled) return;
-    if (mode.signedIn && !mode.student) await mountWorkshopPrintRoom({request,download});
-    start.hidden = panel.hidden = false;
-    await run(refresh);
-  } catch {
-    // The Workshop and device exports also work without an account server.
+    if(!mode.enabled)return;
+    if(mode.signedIn&&!mode.student&&!staffMounted){
+     staffMounted=true;
+     await mountWorkshopPrintRoom({request,download});
+    }
+    start.hidden=false;panel.hidden=!mode.student;
+    await refresh();
+   }catch(error){notice.textContent=error.message;}
   }
+  signIn.onclick=event=>{event.preventDefault();void requireStudioLogin().catch(error=>{notice.textContent=error.message;});};
+  window.addEventListener('studio-login',()=>void syncAccess());
+  await syncAccess();
 }

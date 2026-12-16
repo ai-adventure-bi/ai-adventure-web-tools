@@ -1,8 +1,8 @@
+import {requireStudioLogin} from '/studio-login.js';
 import {importModelForEditor} from './model-import.js';
 import {reviewSimplifiedModel} from './import-preview.js';
 import {readStoredProject} from './files.js';
 import {Workshop} from './workshop.js';
-import {setupTeacher} from './teacher-controller.js';
 import {mountAccountImageReview} from './account-image-review.js';
 import {mountAccountProjects} from './account-projects.js';
 import {mountWorkshopPanel} from './workshop-panel.js';
@@ -25,17 +25,48 @@ const app=new Workshop($('viewport'),workshop=>{
  renderSceneObjects(workshop);syncWorkTabs(workshop.workspace||'arrange');
 });
 function stage(n){currentStage=n;$('message').hidden=n===1;$('startScreen').hidden=true;$('labMain').hidden=false;$('journey').hidden=false;document.querySelector('.canvasPanel').hidden=n===0||n===1;$('labMain').classList.toggle('imageOnly',n===0||n===1);document.querySelectorAll('[data-panel]').forEach(el=>el.hidden=Number(el.dataset.panel)!==n);document.querySelectorAll('[data-stage]').forEach(el=>{if(Number(el.dataset.stage)===n)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');});}
-$('beginForm').onsubmit=e=>{e.preventDefault();const key=$('startOttoKey').value.trim();if(!/^ak_[!-~]{5,300}$/.test(key)){$('startError').textContent='Enter your HeyOtto API key. It begins with ak_.';return;}$('ottoKey').value=key;$('startOttoKey').value='';$('startError').textContent='';$('imageComposer').hidden=false;document.querySelector('.imageUploadAlternative').open=false;$('imagePageTitle').textContent='Create your image with HeyOtto';$('imagePageIntro').textContent='Describe your idea and the art style you want.';stage(0);};
-$('startUpload').onclick=()=>{studentOnly();stage(0);$('imageComposer').hidden=true;document.querySelector('.imageUploadAlternative').open=true;$('imagePageTitle').textContent='Choose your image';$('imagePageIntro').textContent='Upload an image, check the preview, then send it to your teacher. No HeyOtto key needed.';$('imageFile').focus();};
+async function accountRequest(path,data){
+ const response=await fetch('/web-hq/api/studio/lab3d/'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok)throw Error(result.error||'3D Lab account service is unavailable.');
+ return result;
+}
+async function beginImage(composer){
+ try{
+  studentOnly();
+  const user=await requireStudioLogin();if(!user)return;
+  if(user.role!=='student')throw Error('Use the classroom review panel to manage student images.');
+  if(composer&&!user.keySaved)throw Error('Ask your teacher to link HeyOtto in Studio, or upload an image.');
+  resetImageConversation();
+  stage(0);
+  $('imageComposer').hidden=!composer;
+  document.querySelector('.imageUploadAlternative').open=!composer;
+  $('imagePageTitle').textContent=composer?'Create an image':'Choose your image';
+  $('imagePageIntro').textContent='Choose an image and send it to your teacher for review.';
+  $(composer?'prompt':'imageFile').focus();
+ }catch(error){$('startError').textContent=error.message;}
+}
+$('beginForm').onsubmit=event=>{event.preventDefault();void beginImage(true);};
+$('startUpload').onclick=()=>void beginImage(false);
+$('newWorkshop').onclick=()=>showAccountWorkshop();
+$('teacherToggle').onclick=async()=>{
+ try{
+  const user=await requireStudioLogin();
+  if(!user)return;
+  if(user.role==='student')throw Error('The classroom Print Room is for teachers.');
+  $('startAgain').click();
+  const panel=$('accountWorkshopPrintRoom');panel.open=true;
+  panel.scrollIntoView({block:'start'});
+ }catch(error){$('startError').textContent=error.message;}
+};
 $('uploadModel').onclick=()=>{studentOnly();$('modelFile').click();};
 $('modelFile').onchange=async()=>{const file=$('modelFile').files[0];if(!file)return;try{studentOnly();if(app.objects.length&&app.revision!==savedRevision&&!confirm('Open this model? Save a device copy first if you want to keep unsaved edits.'))return;modelImportBusy=true;$('uploadModel').disabled=true;$('uploadModel').textContent='Processing model…';$('uploadModel').classList.add('isBusy');$('modelUploadStatus').textContent='Opening model…';syncSaveButtons(app);const controller=new AbortController();$('cancelModelImport').hidden=false;$('cancelModelImport').onclick=()=>controller.abort();const data=await importModelForEditor(file,{signal:controller.signal,onProgress:message=>$('modelUploadStatus').textContent=message});$('cancelModelImport').hidden=true;if(data.importSummary&&!await reviewSimplifiedModel(data)){$('modelUploadStatus').textContent='Upload cancelled. Your current model is unchanged.';return;}app.loadProject(data);viewEpoch++;clearTimeout(pollTimer);localModel=true;staffMode=false;code='';document.querySelectorAll('.projectCode').forEach(el=>el.value='');loadedCode='';loadedVersion='';lastState=null;savedRevision=-1;localModelName=file.name.replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_-]/g,'-').slice(0,80)||'model';stage(2);document.querySelector('[data-stage="2"]').hidden=false;document.querySelector('[data-stage="2"]').disabled=false;app.setMode('orbit');$('staffGenerationNotice').hidden=true;say('Model opened on this device. Edit it, then use Download edited STL or Save project to device.');$('modelUploadStatus').textContent='';}catch(error){$('modelUploadStatus').textContent=error.message;say(error.message,true);}finally{modelImportBusy=false;$('cancelModelImport').hidden=true;$('uploadModel').disabled=false;$('uploadModel').textContent='Upload a 3D model →';$('uploadModel').classList.remove('isBusy');$('modelFile').value='';$('export').textContent=localModel?'Download edited STL':'Export STL';app.changed();}};
-$('resumeForm').onsubmit=async e=>{e.preventDefault();$('openExisting').disabled=true;$('startError').textContent='';try{studentOnly();if(!code)throw Error('Enter your project code.');stage(1);$('generationState').textContent='Opening your project…';const state=await status({passive:true});if(state.status==='changed'||teacherPreview)return;if(state.approval==='approved'&&state.status==='ready')await resumeProject();else void status();}catch(error){$('progressError').textContent=error.message;}finally{$('openExisting').disabled=false;}};
 $('startAgain').onclick=()=>{$('startScreen').hidden=false;$('labMain').hidden=true;$('journey').hidden=true;};
 async function resumeProject(){studentOnly();const requestCode=code,epoch=++viewEpoch,current=()=>!teacherPreview&&code===requestCode&&viewEpoch===epoch,file=await api('resume',{original:$('openOriginal').checked});if(!current())return;if(file.kind==='project'){const response=await fetch(file.url);if(!response.ok)throw Error('Could not open your saved Workshop. Try again.');const data=await readStoredProject(response);if(!current())return;app.loadProject(data);if(typeof data.metadata?.originalPrompt==='string')$('prompt').value=data.metadata.originalPrompt;}else await app.importGLB(file.url,current);if(!current())return;loadedCode=code;loadedVersion=file.version||lastState?.version||'';savedRevision=app.revision;stage(2);app.changed();say('Your saved model is open. Save project keeps your edits; Finish sends it for printing.');scheduleStatus();}
 
 function button(id,action){$(id).addEventListener('click',async()=>{const b=$(id);b.disabled=true;try{await action();}catch(e){say(e.message,true);}finally{b.disabled=false;syncSaveButtons(app);if(id==='generateImage'||id==='toGenerate')syncImageControls();$('undo').disabled=!app.past.length;$('redo').disabled=!app.future.length;}});}
 async function api(action,data={},admin=false){
- const response=await fetch('/api/3d-lab',{method:'POST',headers:{'content-type':'application/json',...((admin||staffMode)&&token?{Authorization:`Bearer ${token}`}:{}) ,...(action==='image'?{'x-heyotto-api-key':$('ottoKey').value.trim()}:{})},body:JSON.stringify({action,code,...(staffMode&&!admin?{staff:true}:{}),...data})});
+ const response=await fetch('/api/3d-lab',{method:'POST',headers:{'content-type':'application/json',...((admin||staffMode)&&token?{Authorization:`Bearer ${token}`}:{}) ,},body:JSON.stringify({action,code,...(staffMode&&!admin?{staff:true}:{}),...data})});
  const body=await response.json();if(!response.ok)throw Error(body.error||'Something went wrong. Try again.');return body.result;
 }
 function studentOnly(){if(saveBusy||imageBusy||modelImportBusy)throw Error('Wait for the current request to finish first.');if(teacherPreview)throw Error('Close the teacher preview before opening a student project.');}
@@ -53,9 +84,9 @@ async function base64(blob){const b=new Uint8Array(await blob.arrayBuffer());let
 async function packed(blob){if(!globalThis.CompressionStream)throw Error('This browser needs a newer version for classroom saving. You can still save a project to this device.');const result=await base64(await new Response(blob.stream().pipeThrough(new CompressionStream('gzip'))).blob());if(result.length>4e6)throw Error('This scene is too large for classroom upload. Save to this device and ask your teacher for help.');return result;}
 function project(){return {...app.serialize(),metadata:{projectCode:code,originalPrompt:$('prompt').value,updatedAt:new Date().toISOString()}};}
 function activity(state,title,detail=''){const box=$('saveActivity');box.hidden=false;box.dataset.state=state;$('saveActivityTitle').textContent=title;$('saveActivityDetail').textContent=detail;}
-function syncSaveButtons(workshop){if(!teacherPreview)$('restoreApproved').hidden=localModel;if(localModel)$('submissionState').textContent='This model stays on this device. Download an edited STL or save an editable project to keep your changes.';for(const field of document.querySelectorAll('.projectCode'))field.disabled=saveBusy;$('startAgain').disabled=saveBusy||imageBusy||modelImportBusy;$('teacherToggle').disabled=saveBusy||imageBusy||modelImportBusy;$('cloudSave').disabled=saveBusy;$('cloudSave').classList.toggle('isBusy',saveBusy);$('cloudSave').textContent=saveBusy?'Saving…':localModel?'Save project to device':'Save project';$('finishProject').disabled=saveBusy||!!lastState?.submitted&&workshop.revision===savedRevision;$('finishProject').classList.toggle('isBusy',saveBusy);$('finishProject').textContent=localModel?'Download edited STL':saveBusy&&$('saveActivity').dataset.operation==='send'?'Sending to Print Room…':$('finishProject').disabled&&!saveBusy?'✓ Sent to Print Room':'Send to Print Room →';}
+function syncSaveButtons(workshop){if(!teacherPreview)$('restoreApproved').hidden=localModel;if(localModel)$('submissionState').textContent='This model stays on this device. Download an edited STL or save an editable project to keep your changes.';for(const field of document.querySelectorAll('.projectCode'))field.disabled=saveBusy;$('startAgain').disabled=saveBusy||imageBusy||modelImportBusy;$('teacherToggle').disabled=saveBusy||imageBusy||modelImportBusy;$('cloudSave').disabled=saveBusy;$('cloudSave').classList.toggle('isBusy',saveBusy);$('cloudSave').textContent=saveBusy?'Saving…':localModel?'Save to Studio':'Save project';$('finishProject').disabled=saveBusy||!!lastState?.submitted&&workshop.revision===savedRevision;$('finishProject').classList.toggle('isBusy',saveBusy);$('finishProject').textContent=localModel?'Classroom printing':saveBusy&&$('saveActivity').dataset.operation==='send'?'Sending to Print Room…':$('finishProject').disabled&&!saveBusy?'✓ Sent to Print Room':'Send to Print Room →';}
 async function persist(submit=false){
- studentOnly();if(localModel){$(submit?'export':'downloadProject').click();return;}if(saveBusy)return;if(!code)throw Error('Enter your project code first.');if(!app.objects.length)throw Error('Create or open a sculpture first.');
+ studentOnly();if(localModel){const user=await requireStudioLogin();if(!user)return;if(user.role!=='student')throw Error('Use a student account to save and queue classroom models.');const panel=$('accountProjects');panel.hidden=false;panel.open=true;panel.scrollIntoView({block:'center'});return;}if(saveBusy)return;if(!code)throw Error('Enter your project code first.');if(!app.objects.length)throw Error('Create or open a sculpture first.');
  if(submit&&!app.reviewConnections())throw Error('Floating parts found. Attach or remove them before sending to print.');
  saveBusy=true;clearTimeout(pollTimer);$('saveActivity').dataset.operation=submit?'send':'save';activity('busy',submit?'Saving & sending your model…':'Saving your project…','Please keep this tab open. Your previous saved version is kept until this finishes.');syncSaveButtons(app);
  let revision=app.revision;try{await new Promise(resolve=>setTimeout(resolve,0));revision=app.revision;const reuseSaved=submit&&revision===savedRevision&&!!loadedVersion,payload=reuseSaved?undefined:await packed(new Blob([JSON.stringify(project())]));$('saveActivityDetail').textContent=submit?'Uploading your edits and preparing the print file…':'Uploading your edits…';const result=await api(submit?'submit':'save',{baseVersion:loadedVersion||undefined,packed:payload});savedRevision=revision;loadedVersion=result.version||loadedVersion;lastState={...lastState,submitted:submit,printed:false,version:loadedVersion,editsApproved:false};
@@ -65,19 +96,35 @@ async function persist(submit=false){
 const save=()=>persist(false);
 document.querySelectorAll('[data-stage]').forEach(el=>el.onclick=()=>stage(Number(el.dataset.stage)));
 document.querySelectorAll('.projectCode').forEach(el=>{el.placeholder='e.g. A7B2K9';el.setAttribute('autocapitalize','characters');el.oninput=()=>{staffMode=false;localModel=false;$('staffGenerationNotice').hidden=true;code=el.value.toUpperCase().replace(/\s/g,'');document.querySelectorAll('.projectCode').forEach(other=>{if(other!==el)other.value=code;});viewEpoch++;loadedCode='';loadedVersion='';lastState=null;clearTimeout(pollTimer);renderMultiview({});if(code.length===6||code.length===24)scheduleStatus(500);};});
-function syncImageControls(){ $('generateImage').disabled=imageBusy;$('generateImage').classList.toggle('isBusy',imageBusy);$('generateImage').textContent=imageBusy?'Working with your image…':imageHistory.length?'Send image edit to HeyOtto':'Generate image with HeyOtto';$('newImageConversation').disabled=imageBusy;$('editImage').disabled=imageBusy||!imageHistory.length;$('imageActions').hidden=!chosenImageUrl&&!chosenImage&&!imageHistory.length;$('imagePromptLabel').textContent=imageHistory.length?'What would you like to change?':'Describe your idea and art style';$('toGenerate').textContent=staffMode?'Use this image for my model →':'Send this image for teacher approval →';$('toGenerate').disabled=imageBusy||!imagePreviewReady||!chosenImage&&!chosenImageUrl;$('imageFile').disabled=imageBusy;$('ottoKey').disabled=imageBusy;$('prompt').disabled=imageBusy;syncSaveButtons(app);}
+function syncImageControls(){ $('generateImage').disabled=imageBusy;$('generateImage').classList.toggle('isBusy',imageBusy);$('generateImage').textContent=imageBusy?'Working with your image…':imageHistory.length?'Send image edit to HeyOtto':'Generate image with HeyOtto';$('newImageConversation').disabled=imageBusy;$('editImage').disabled=imageBusy||!imageHistory.length;$('imageActions').hidden=!chosenImageUrl&&!chosenImage&&!imageHistory.length;$('imagePromptLabel').textContent=imageHistory.length?'What would you like to change?':'Describe your idea and art style';$('toGenerate').textContent=staffMode?'Use this image for my model →':'Send this image for teacher approval →';$('toGenerate').disabled=imageBusy||!imagePreviewReady||!chosenImage&&!chosenImageUrl;$('imageFile').disabled=imageBusy;$('prompt').disabled=imageBusy;syncSaveButtons(app);}
 function imageActivity(state,title,detail=''){const box=$('imageGenerationActivity');box.hidden=false;box.dataset.state=state;$('imageGenerationTitle').textContent=title;$('imageGenerationDetail').textContent=detail;}
 function setImageSource(url){const image=$('imagePreview'),previous=image.src;if(previous.startsWith('blob:'))URL.revokeObjectURL(previous);image.src=url;image.hidden=false;}
 function chooseGeneratedImage(url){chosenImage=null;chosenImageUrl=url;imagePreviewReady=false;const image=$('imagePreview');image.onload=()=>{if(chosenImageUrl!==url)return;imagePreviewReady=true;syncImageControls();};image.onerror=()=>{if(chosenImageUrl!==url)return;imagePreviewReady=false;imageActivity('error','The preview could not load','No new image has been requested. Check your connection before sending this image.');syncImageControls();};setImageSource(url);for(const b of $('generatedImages').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.url===url));syncImageControls();}
-button('generateImage',async()=>{studentOnly();const prompt=$('prompt').value.trim(),key=$('ottoKey').value.trim();if(!/^ak_[!-~]{5,300}$/.test(key))throw Error('Enter your HeyOtto API key. It begins with ak_.');if(!prompt)throw Error('Describe the image you want to create.');if(imageConversationKey&&imageConversationKey!==key)resetImageConversation();const requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');imageBusy=true;imageActivity('busy','Otto is creating your image…','Please keep this tab open. The image will appear here when it is ready.');syncImageControls();
- try{const result=await api('image',{prompt,requestId,confirm:true,history:imageHistory,conversationId:imageConversationId,selectedImage:imageHistory.length?chosenImageUrl:undefined});imageHistory=result.history||[...imageHistory,{role:'user',content:prompt},{role:'assistant',content:result.reply||'Your image is ready.'}];imageConversationId=result.conversationId;imageConversationKey=key;$('prompt').value='';if(!result.images.length){$('imageReply').textContent=(result.reply||'Please describe your change.').replace(/https?:\/\/[^\s<>]+/g,'').trim();$('imageReply').hidden=false;$('imageComposer').hidden=false;imageActivity('success','Otto replied','Your previous image is still selected.');return;}$('imageReply').hidden=true;$('imageComposer').hidden=true;const list=$('generatedImages');list.replaceChildren();list.hidden=result.images.length<2;chosenImage=null;chosenImageUrl='';imagePreviewReady=false;const old=$('imagePreview').src;if(old.startsWith('blob:'))URL.revokeObjectURL(old);$('imagePreview').hidden=true;$('imagePreview').removeAttribute('src');for(const [i,url] of result.images.entries()){const choose=document.createElement('button'),thumbnail=document.createElement('img'),label=document.createElement('span');choose.type='button';choose.dataset.url=url;choose.setAttribute('aria-pressed','false');thumbnail.src=url;thumbnail.alt='Image '+(i+1);thumbnail.referrerPolicy='no-referrer';label.textContent='Choose image '+(i+1);choose.append(thumbnail,label);choose.onclick=()=>chooseGeneratedImage(url);list.append(choose);}if(result.images.length===1){chooseGeneratedImage(result.images[0]);imageActivity('success','Your image is ready','Check the preview, then send it to your teacher for approval.');}else{imageActivity('success','Your images are ready','Choose the image you want to turn into a model.');}
+button('generateImage',async()=>{studentOnly();const prompt=$('prompt').value.trim();if(!prompt)throw Error('Describe the image you want to create.');const requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');imageBusy=true;imageActivity('busy','Otto is creating your image…','Please keep this tab open. The image will appear here when it is ready.');syncImageControls();
+ try{const result=await accountRequest('otto-image',{prompt,requestId,confirm:true,history:imageHistory,selectedImage:imageHistory.length?chosenImageUrl:undefined});imageHistory=result.history||[...imageHistory,{role:'user',content:prompt},{role:'assistant',content:result.reply||'Your image is ready.'}];imageConversationId=result.conversationId;$('prompt').value='';if(!result.images.length){$('imageReply').textContent=(result.reply||'Please describe your change.').replace(/https?:\/\/[^\s<>]+/g,'').trim();$('imageReply').hidden=false;$('imageComposer').hidden=false;imageActivity('success','Otto replied','Your previous image is still selected.');return;}$('imageReply').hidden=true;$('imageComposer').hidden=true;const list=$('generatedImages');list.replaceChildren();list.hidden=result.images.length<2;chosenImage=null;chosenImageUrl='';imagePreviewReady=false;const old=$('imagePreview').src;if(old.startsWith('blob:'))URL.revokeObjectURL(old);$('imagePreview').hidden=true;$('imagePreview').removeAttribute('src');for(const [i,url] of result.images.entries()){const choose=document.createElement('button'),thumbnail=document.createElement('img'),label=document.createElement('span');choose.type='button';choose.dataset.url=url;choose.setAttribute('aria-pressed','false');thumbnail.src=url;thumbnail.alt='Image '+(i+1);thumbnail.referrerPolicy='no-referrer';label.textContent='Choose image '+(i+1);choose.append(thumbnail,label);choose.onclick=()=>chooseGeneratedImage(url);list.append(choose);}if(result.images.length===1){chooseGeneratedImage(result.images[0]);imageActivity('success','Your image is ready','Check the preview, then send it to your teacher for approval.');}else{imageActivity('success','Your images are ready','Choose the image you want to turn into a model.');}
  }catch(error){imageActivity('error','The image request could not finish',error.message);throw error;}finally{imageBusy=false;syncImageControls();}
 });
 function resetImageConversation(){imageHistory=[];imageConversationId=undefined;imageConversationKey='';$('imageReply').hidden=true;$('prompt').value='';syncImageControls();}
 $('newImageConversation').onclick=()=>{if(imageBusy)return;resetImageConversation();$('imageComposer').hidden=false;$('prompt').focus();};
 $('editImage').onclick=()=>{if(imageBusy||!imageHistory.length)return;$('imageComposer').hidden=false;$('prompt').placeholder='For example: make the wings smaller, keeping everything else the same';$('prompt').focus();};
 $('imageFile').onchange=async()=>{try{const file=$('imageFile').files[0];if(!file)return;if(file.size>3e6)throw Error('Choose an image smaller than 3 MB.');resetImageConversation();chosenImage=file;chosenImageUrl='';imagePreviewReady=true;$('imagePreview').onload=null;$('imagePreview').onerror=null;setImageSource(URL.createObjectURL(file));$('imageComposer').hidden=true;$('generatedImages').replaceChildren();$('generatedImages').hidden=true;$('imageGenerationActivity').hidden=true;syncImageControls();say('Image chosen. Send it to your teacher for approval when ready.');}catch(e){say(e.message,true);}};
-button('toGenerate',async()=>{studentOnly();if(!code)throw Error('Enter the project code issued by your teacher.');if(!imagePreviewReady||!chosenImage&&!chosenImageUrl)throw Error('Choose an image first.');imageBusy=true;imageActivity('busy','Sending your chosen image…','Saving the image for your teacher to review.');syncImageControls();try{await api('uploadImage',chosenImageUrl?{url:chosenImageUrl}:{data:await base64(chosenImage)});stage(1);await status();say(staffMode?'Image ready. Generate four views when you are ready.':'Image sent to your teacher. This page will update when it is approved.');}catch(error){imageActivity('error','The image was not sent',error.message);throw error;}finally{imageBusy=false;syncImageControls();}});button('explore',()=>stage(2));button('frame',()=>app.fit());button('undo',()=>app.undo());button('redo',()=>app.redo());
+button('toGenerate',async()=>{
+ studentOnly();
+ if(!imagePreviewReady||(!chosenImage&&!chosenImageUrl))throw Error('Choose an image first.');
+ const actor=await requireStudioLogin();if(!actor)return;
+ const title=window.prompt('Name this image','My 3D Lab image')?.trim().slice(0,60);
+ if(!title)return;
+ imageBusy=true;syncImageControls();
+ try{
+  const image=chosenImageUrl?{generatedUrl:chosenImageUrl}:{dataUrl:'data:'+chosenImage.type+';base64,'+await base64(chosenImage)};
+  await accountRequest('images',{id:crypto.randomUUID(),title,...image});
+  $('startAgain').click();
+  const panel=$('accountImageReview');panel.open=true;
+  panel.querySelector('[data-refresh-images]').click();
+  $('startError').textContent='Image sent for teacher review.';
+ }finally{imageBusy=false;syncImageControls();}
+});
+button('explore',()=>stage(2));button('frame',()=>app.fit());button('undo',()=>app.undo());button('redo',()=>app.redo());
 $('objectList').onchange=()=>{app.select($('objectList').value===''?null:app.objects[Number($('objectList').value)]);};
 document.querySelectorAll('[data-transform]').forEach(el=>el.onclick=()=>{app.setTransform(el.dataset.transform);$('brush').value='orbit';document.querySelectorAll('[data-transform]').forEach(b=>b.setAttribute('aria-pressed',String(b===el)));setToolText('Arrange: drag a coloured handle to change your selected object.');});
 document.querySelectorAll('[data-shape]').forEach(el=>el.onclick=()=>{try{app.add(el.dataset.shape);say('Shape added. Move it, resize it or try a sculpting brush.');}catch(e){say(e.message,true);}});
@@ -132,7 +179,6 @@ button('generate',async()=>{studentOnly();if(!$('spend').checked)throw Error('Ti
 button('openApproved',resumeProject);
 button('finishProject',()=>persist(true));
 button('restoreApproved',async()=>{studentOnly();if(saveBusy)return;if(!confirm('Restore your teacher-approved model? Your current changes can be recovered with Undo. Your saved draft is kept until you save again.'))return;const epoch=++viewEpoch,file=await api('restore');if(epoch!==viewEpoch||teacherPreview)return;if(file.kind==='project'){const data=await readStoredProject(await fetch(file.url));if(epoch!==viewEpoch||teacherPreview)return;app.loadProject(data);}else await app.importGLB(file.url,()=>epoch===viewEpoch&&!teacherPreview);loadedVersion=file.version||loadedVersion;say('Teacher-approved model restored. Undo recovers your previous edits. Choose Save project or Send when ready.');});
-setupTeacher({app,api,say,button,base64,packed,download,setPreview:value=>{teacherPreview=value;viewEpoch++;clearTimeout(pollTimer);if(!value)scheduleStatus();},getPreview:()=>teacherPreview,setToken:value=>{token=value;if(!value){staffMode=false;$('staffGenerationNotice').hidden=true;}} ,startGeneration:async projectCode=>{studentOnly();if(app.objects.length&&app.revision!==savedRevision&&!confirm('Open teacher generation? Save a device copy first if you want to keep unsaved edits.'))return;document.querySelectorAll('.projectCode').forEach(el=>el.value=projectCode);code=projectCode;staffMode=true;localModel=false;viewEpoch++;loadedCode='';loadedVersion='';lastState=null;$('staffGenerationNotice').hidden=false;stage(0);syncImageControls();say('Teacher/admin mode: reuse this project for as many generations as needed. Tripo charges apply.');await status({passive:true});scheduleStatus();},canReview:()=>{if(saveBusy||imageBusy||modelImportBusy)throw Error('Wait for the current request to finish before opening teacher review.');}});
 
 function showAccountWorkshop() {
   studentOnly();
@@ -143,7 +189,16 @@ function showAccountWorkshop() {
   app.changed();
 }
 
-void mountAccountImageReview();
+void mountAccountImageReview({async openGenerated(url){
+ studentOnly();
+ if(app.objects.length&&app.revision!==savedRevision&&!confirm('Open this generated model? Save a device copy first if needed.'))return;
+ const epoch=++viewEpoch;
+ await app.importGLB(url,()=>epoch===viewEpoch);
+ if(epoch!==viewEpoch)return;
+ localModelName='generated-model';
+ showAccountWorkshop();
+ say('Generated model opened. Save it to your Studio account from My saved models.');
+}});
 void mountAccountProjects({
   showWorkshop:showAccountWorkshop,
   download,

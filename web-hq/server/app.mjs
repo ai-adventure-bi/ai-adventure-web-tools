@@ -152,6 +152,29 @@ export async function api(req,env){
    await requireStudentCapability(db,user,'ml',capability||'preview',fail);
    return json({id:user.id,name:user.name,role:user.role,classId:user.class_id});
   }
+  if(path==='/api/studio/topbot/design'||path==='/api/studio/lab3d/otto-image'){
+   if(!user)fail(401,'Sign in to Studio first.');
+   if(req.method!=='POST')fail(405,'Method not allowed.');
+   const top=path.endsWith('/design'),tool=top?'topbot':'lab3d';
+   if((top?env.STUDIO_TOPBOT_ACCOUNTS:env.STUDIO_LAB_ACCOUNTS)!=='1')fail(503,'Studio account access is unavailable for this tool.');
+   await requireStudentCapability(db,user,tool,'ai',fail);
+   if(!top)await requireStudentCapability(db,user,tool,'image',fail);
+   if(!user.key_saved||!user.vault_id)fail(409,'Ask your teacher to link your HeyOtto account in Studio.');
+   const input=await body(req,220000);
+   await limit(db,tool+':otto:'+user.id,8,60000);
+   const key=await vault(env,'oracle_read_key',{account_id:user.vault_id},fail);
+   if(typeof key!=='string'||!key)fail(409,'Ask your teacher to update your linked HeyOtto account.');
+   if(top){
+    if(!env.topbotChat)fail(503,'TopBot AI is unavailable.');
+    const request={headers:{'x-heyotto-api-key':key},async *[Symbol.asyncIterator](){yield Buffer.from(JSON.stringify({...input,conversation_id:undefined}));}};
+    let status=502,headers={},out='';
+    await env.topbotChat(request,{writeHead(code,values){status=code;headers=values;},end(value){out=value;}});
+    return new Response(out,{status,headers});
+   }
+   if(!env.generateOttoImage)fail(503,'3D Lab AI is unavailable.');
+   try{return json(await env.generateOttoImage({key,prompt:input.prompt,requestId:input.requestId,confirm:input.confirm,history:input.history,selectedImage:input.selectedImage}));}
+   catch(error){fail(error.status||502,error.status===401?'Check the linked HeyOtto account in Studio.':error.message);}
+  }
   if(path==='/api/studio/topbot/print'||path==='/api/studio/topbot/print-room'){
    return await studioTopbotPrint({req,url,env,user,db,json,fail,body,limit,manages});
   }

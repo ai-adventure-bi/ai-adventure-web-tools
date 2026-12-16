@@ -1,3 +1,4 @@
+import {requireStudioLogin} from '/studio-login.js';
 import {mountAccountPrintRoom} from './account-print-room.js';
 
 const endpoint = '/web-hq/api/studio/topbot';
@@ -92,6 +93,10 @@ export async function mountAccountSaves({readDesign, openDesign, downloadPrintJo
   more.addEventListener('click', () => run(() => list(nextOffset)));
   panel.querySelector('[data-refresh]').addEventListener('click', () => run(() => list()));
 
+  let staffMounted=false;
+  signIn.onclick=event=>{event.preventDefault();void requireStudioLogin().catch(error=>{status.textContent=error.message;});};
+  window.addEventListener('studio-login',()=>void syncAccess());
+  async function syncAccess(){
   try {
     const mode = await request('?status=1');
     if (!mode.enabled) return;
@@ -101,6 +106,8 @@ export async function mountAccountSaves({readDesign, openDesign, downloadPrintJo
       document.querySelector('#topSavePanel summary small').textContent = 'View and download classroom print requests';
       const printRoom = document.querySelector('#topbotAccountPrintRoom');
       printRoom.hidden = false;
+      if(staffMounted)return;
+      staffMounted=true;
       await mountAccountPrintRoom({panel:printRoom,request,download:downloadPrintJob});
       return;
     }
@@ -112,4 +119,6 @@ export async function mountAccountSaves({readDesign, openDesign, downloadPrintJo
   } catch {
     // The local designer and exports do not need an account server.
   }
+  }
+  await syncAccess();
 }

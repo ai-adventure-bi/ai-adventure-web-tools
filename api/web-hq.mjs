@@ -1,3 +1,5 @@
+import {chat as topbotChat} from '../topbot/server.mjs';
+import {generateOttoImage,downloadOttoImage} from '../3d-lab/lab/heyotto.mjs';
 import {accountTripo} from '../3d-lab/lab/account-tripo.mjs';
 import {validateLabProject,validateLabPrintProject} from '../3d-lab/lab/api.mjs';
 import {validateRecipe} from '../topbot/js/recipe-validation.js';
@@ -10,6 +12,7 @@ export default createHandler({basePath:'/web-hq',environment:()=>({
  STUDIO_SUNDIAL_ORIGIN:process.env.WEB_HQ_SUNDIAL_ORIGIN,
  STUDIO_SUNDIAL_SECRET:process.env.WEB_HQ_SUNDIAL_SECRET,
  STUDIO_SUNDIAL_STORY:process.env.WEB_HQ_SUNDIAL_STORY,
+ topbotChat,generateOttoImage,downloadOttoImage,
  STUDIO_TOPBOT_ACCOUNTS:process.env.WEB_HQ_TOPBOT_ACCOUNTS,
  validateTopbotRecipe:validateRecipe,
  STUDIO_LAB_ACCOUNTS:process.env.WEB_HQ_LAB_ACCOUNTS,

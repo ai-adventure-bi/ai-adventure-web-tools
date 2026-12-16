@@ -53,7 +53,13 @@ export async function studioLabImages({req,url,match,env,user,db,json,fail,body,
   if (!title || title.length > 60 || typeof input.id !== 'string' || !uuidPattern.test(input.id)) fail(400,'Enter a short name for this image.');
   let image;
   try {
-    image = validateMedia(title,input.dataUrl);
+    let dataUrl=input.dataUrl;
+    if(input.generatedUrl&&env.downloadOttoImage){
+      const {buffer,type}=await env.downloadOttoImage(input.generatedUrl);
+      if(buffer.length>2*1024*1024)throw Error('Choose an image up to 2 MB.');
+      dataUrl='data:'+type+';base64,'+buffer.toString('base64');
+    }
+    image = validateMedia(title,dataUrl);
     if (!['image/png','image/jpeg','image/webp'].includes(image.mime)) throw Error('Upload a PNG, JPEG or WebP image.');
   } catch (error) { fail(400,error.message); }
   await query(`INSERT INTO lab_image_reviews(id,owner_id,class_id,title,mime,data_url,status,created)

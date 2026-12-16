@@ -23,7 +23,7 @@ function readImage(file) {
   });
 }
 
-export async function mountAccountImageReview() {
+export async function mountAccountImageReview({openGenerated}={}) {
   const panel = document.getElementById('accountImageReview');
   const form = panel.querySelector('form');
   const title = form.elements.title;
@@ -116,8 +116,9 @@ export async function mountAccountImageReview() {
         link.href = path+'/model'+query;
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
-        link.textContent = 'Open generated GLB';
+        link.textContent = 'Download generated GLB';
         actions.append(link);
+        if(student&&openGenerated)button('Open in Workshop',()=>openGenerated(link.href));
       }
       if (!student && job.state === 'ready' && !job.released) button('Release model',async () => {
         if (!confirm('Release this model after inspecting it?')) return;
@@ -214,6 +215,7 @@ export async function mountAccountImageReview() {
   panel.querySelector('[data-refresh-images]').onclick = () => run(refreshPanel);
   more.onclick = () => run(() => load(nextOffset));
 
+  async function syncAccess(){
   try {
     const mode = await jsonRequest(studioApi+'/studio/lab3d?status=1');
     if (!mode.enabled || !mode.signedIn) return;
@@ -228,6 +230,7 @@ export async function mountAccountImageReview() {
     await run(async () => {
       if (!student) {
         const {classes} = await jsonRequest(studioApi+'/me');
+        classPicker.replaceChildren();
         for (const classroom of classes) classPicker.add(new Option(classroom.name,classroom.id));
       }
       await refreshPanel();
@@ -235,4 +238,7 @@ export async function mountAccountImageReview() {
   } catch {
     // Account review is optional for the standalone Workshop.
   }
+  }
+  window.addEventListener('studio-login',()=>void syncAccess());
+  await syncAccess();
 }

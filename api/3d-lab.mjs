@@ -1,2 +1,4 @@
-// Dedicated 3D Lab endpoint using existing shared server helpers.
-export {default} from '../3d-lab/lab/api.mjs';
+export default function handler(req,res){
+ res.setHeader('Cache-Control','no-store');
+ return res.status(410).json({error:'Open 3D Lab and sign in to Studio to use account models.'});
+}

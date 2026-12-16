@@ -21,79 +21,7 @@
      ACCESS GATE
      ========================================================= -->
 
-<div
-  class="access-gate"
-  id="accessGate"
-  role="dialog"
-  aria-modal="true"
-  aria-labelledby="accessTitle"
-  aria-describedby="accessHelp"
->
-  <form class="access-card" id="accessForm">
 
-    <div class="access-mark" aria-hidden="true">✦</div>
-
-    <h2 id="accessTitle">
-      How would you like to use TopBot?
-    </h2>
-
-    <p id="accessHelp">
-      Enter your own HeyOtto API key to design with Otto.
-      The key stays only in this browser tab and is forgotten
-      when you close or reload it.
-    </p>
-
-    <label for="heyottoKey">
-      Your HeyOtto API key
-    </label>
-
-    <div class="key-field">
-      <input
-        id="heyottoKey"
-        type="password"
-        autocomplete="off"
-        autocapitalize="none"
-        spellcheck="false"
-        placeholder="ak_…"
-      >
-
-      <button
-        id="showKey"
-        type="button"
-        aria-pressed="false"
-      >
-        Show
-      </button>
-    </div>
-
-    <div
-      class="access-error"
-      id="accessError"
-      aria-live="polite"
-    ></div>
-
-    <button
-      class="primary wide"
-      type="submit"
-    >
-      Use TopBot with Otto
-    </button>
-
-    <button
-      class="wide"
-      id="manualMode"
-      type="button"
-    >
-      Continue without AI
-    </button>
-
-    <p class="access-note">
-      Manual mode still includes every slider, 3D preview,
-      mutation control and STL download.
-    </p>
-
-  </form>
-</div>
 
 
 <!-- =========================================================
