@@ -9,21 +9,29 @@ import {Button,Modal} from './dialog.jsx';
 import './style.css';
 import './lab-theme.css';
 
-function Settings({initialTab,onClose,onChanged,onSignedOut}){
- const [me,setMe]=useState(null),[error,setError]=useState('');
- const refresh=async()=>{setMe(await api('/me'));onChanged();};
- useEffect(()=>{api('/me').then(setMe).catch(e=>setError(e.message));},[]);
- if(!me)return <Modal title="Studio settings" onClose={onClose}><p role="status">{error||'Loading settings…'}</p></Modal>;
- if(me.user.role==='student')return <SelfAccount user={me.user} post={post} Modal={Modal} onClose={onClose} onSaved={refresh} onPasswordChanged={onSignedOut}/>;
- return <Management me={me} api={api} post={post} Modal={Modal} Button={Button} initialTab={initialTab} onClose={onClose} onRefresh={refresh} onPasswordChanged={onSignedOut}/>;
+function SettingsPage({title,children}){
+ return <main className="studio-settings-page">
+  <header className="studio-settings-heading"><h1>{title}</h1><a className="button" href="/">Back to Studio</a></header>
+  <section className="studio-settings-content" aria-label={title}>{children}</section>
+ </main>;
 }
 
-export function openSettings(initialTab,onChanged){
+function Settings({initialTab,onClose,onSignedOut}){
+ const [me,setMe]=useState(null),[error,setError]=useState('');
+ const refresh=async()=>{setMe(await api('/me'));};
+ useEffect(()=>{api('/me').then(setMe).catch(e=>setError(e.message));},[]);
+ if(!me)return <Modal title="Studio settings" onClose={onClose}><p role="status">{error||'Loading settings…'}</p></Modal>;
+ if(me.user.role==='student')return <SelfAccount user={me.user} post={post} Modal={SettingsPage} onClose={onClose} onSaved={refresh} onPasswordChanged={onSignedOut}/>;
+ return <Management me={me} api={api} post={post} Modal={Modal} Layout={SettingsPage} Button={Button} initialTab={initialTab} onClose={onClose} onRefresh={refresh} onPasswordChanged={onSignedOut}/>;
+}
+
+export function openSettings(initialTab){
  const host=document.createElement('div');
- document.body.append(host);
+ document.querySelector('.studio-home').replaceWith(host);
+ document.title='Studio Settings | AI Adventure Studio';
  const root=createRoot(host);
- function close(){root.unmount();host.remove();}
- root.render(<Settings initialTab={initialTab} onClose={close} onChanged={onChanged} onSignedOut={()=>{close();onChanged();}}/>);
+ function close(){location.replace('/');}
+ root.render(<Settings initialTab={initialTab} onClose={close} onSignedOut={close}/>);
 }
 
 export function mountDraftPreview(host,id){

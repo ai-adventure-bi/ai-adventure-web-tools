@@ -157,13 +157,13 @@ let settingsLoading=false;
 async function settings(tab){
  if(settingsLoading)return;
  settingsLoading=true;
- try{const {openSettings}=await import('/web-hq/assets/home-settings.js');openSettings(tab,refresh);}
+ try{const {openSettings}=await import('/web-hq/assets/home-settings.js');openSettings(tab);}
  catch(error){message(error.message);}
  finally{settingsLoading=false;}
 }
-el('settings-button').onclick=()=>void settings('classes');
-el('name').onclick=()=>void settings('account');
-window.addEventListener('pageshow',event=>{if(event.persisted)void refresh();});
+el('settings-button').onclick=()=>location.assign('/?settings=classes');
+el('name').onclick=()=>location.assign('/?settings=account');
+window.addEventListener('pageshow',event=>{if(event.persisted&&el('studio-nav'))void refresh();});
 await refresh();
 const initialSettings=new URLSearchParams(location.search).get('settings');
 if(user&&['account','classes'].includes(initialSettings))void settings(initialSettings);
