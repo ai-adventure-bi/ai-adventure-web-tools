@@ -60,4 +60,4 @@ label{font-size:14px;font-weight:750;letter-spacing:0}input:not([type=checkbox])
 .roster-key small,.roster-name small[role=alert]{color:#8c272e}
 @media(max-width:650px){.roster-row{flex-wrap:wrap}.roster-quick-form{flex-wrap:wrap}}
 
-.roster-reorder{display:inline-flex;align-items:center;gap:2px;flex:0 0 auto}.roster-reorder button,.roster-drag{min-width:24px;padding:3px;color:inherit}.roster-drag{cursor:grab}.roster-reorder button:disabled{opacity:.35}
+.roster-row .roster-select{width:16px;height:16px;margin:0;flex:0 0 16px;accent-color:var(--lime,#b9ed69)}

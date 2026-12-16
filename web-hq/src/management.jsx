@@ -15,32 +15,35 @@ export function Management({me,api,post,Modal,Button,onClose,onRefresh,onPasswor
   const update=rows=>rows.map(row=>row.id===id?{...row,...changes}:row);
   setRoster(update);setStaff(update);void onRefresh().catch(e=>setError(e.message));
  }
- const [archive,setArchive]=useState(false),dragging=useRef(null);
- const active=roster.filter(u=>!u.disabled);
- function move(from,to){
-  const ids=active.map(u=>u.id),start=ids.indexOf(from),end=ids.indexOf(to);
-  if(busy||start<0||end<0||start===end)return;
-  ids.splice(end,0,...ids.splice(start,1));
-  void run(()=>post(`/classes/${cid}/roster-order`,{ids}));
+ const [archive,setArchive]=useState(false),[selected,setSelected]=useState([]);
+ const students=roster.filter(u=>Boolean(u.disabled)===archive);
+ function switchArchive(value){if(value!==archive){setArchive(value);setSelected([]);}}
+ function toggleStudent(id,checked){setSelected(old=>checked?[...old,id]:old.filter(value=>value!==id));}
+ function studentAction(users,action){
+  const deleting=action==='delete-student';
+  if(deleting&&!confirm(`Permanently delete ${users.length===1?users[0].name:users.length+' students'} and their Studio creations? This cannot be undone.`))return;
+  void run(async()=>{
+   const failed=[];
+   for(const student of users){
+    try{
+     await post(`/users/${student.id}/${action}`,deleting?{confirmDelete:true}:{});
+     setSelected(old=>old.filter(id=>id!==student.id));
+    }catch(e){failed.push(student.name+': '+e.message);}
+   }
+   if(failed.length)setError(failed.join(' · '));
+   const done=users.length-failed.length;
+   return `${done} of ${users.length} ${users.length===1?'student':'students'} ${deleting?'deleted':action==='archive'?'archived':'restored'}.`;
+  });
  }
- function studentAction(u,action){
-  if(action==='delete-student'&&!confirm(`Permanently delete ${u.name} and their Studio creations? This cannot be undone.`))return;
-  void run(async()=>{await post(`/users/${u.id}/${action}`,action==='delete-student'?{confirmDelete:true}:{});setEdit(null);});
- }
- const accountRows=(users,classroom=false)=><div className="roster">{users.map((u,index)=><div className="roster-row" key={u.id}
- onDragOver={classroom&&!archive?e=>{if(dragging.current)e.preventDefault();}:undefined}
- onDrop={classroom&&!archive?e=>{e.preventDefault();move(dragging.current,u.id);dragging.current=null;}:undefined}>
- {classroom&&!archive&&<span className="roster-reorder">
-  <span draggable={!busy} className="roster-drag" title="Drag to reorder" aria-hidden="true" onDragStart={e=>{dragging.current=u.id;e.dataTransfer.setData('text/plain',u.id);}} onDragEnd={()=>{dragging.current=null;}}>⠿</span>
-  <button type="button" aria-label={'Move '+u.name+' up'} disabled={busy||index===0} onClick={()=>move(u.id,users[index-1]?.id)}>↑</button>
-  <button type="button" aria-label={'Move '+u.name+' down'} disabled={busy||index===users.length-1} onClick={()=>move(u.id,users[index+1]?.id)}>↓</button>
- </span>}<RosterName account={u} post={post} onSaved={updateRoster}/>{u.role==='student'&&<span className={'heyotto-roster '+(checks[u.id]?.state==='verified'?'verified':u.keySaved?'saved':'missing')} title={checks[u.id]?.message||'A saved key is not proof that the provider is currently available.'}>{checks[u.id]?.state==='verified'?'HeyOtto verified':checks[u.id]?.state==='failed'?'HeyOtto check failed':checks[u.id]?.state==='checking'?'Checking…':u.keySaved?'HeyOtto key saved':'No HeyOtto key'}</span>}{u.role==='student'&&!u.disabled&&!u.keySaved&&<RosterKey account={u} post={post} onSaved={updateRoster}/>}{u.role==='student'&&u.keySaved&&!u.disabled&&<Button disabled={checks[u.id]?.state==='checking'} onClick={()=>{if(confirm('Check this account with a short HeyOtto request? This may use a small amount of credit.'))checkConnection(u);}}>Check connection</Button>}<Button onClick={()=>setEdit(u)}>Edit account</Button>{classroom&&(u.disabled?<><Button disabled={busy} onClick={()=>studentAction(u,'restore-student')}>Restore</Button><Button disabled={busy} onClick={()=>studentAction(u,'delete-student')}>Delete permanently</Button></>:<Button disabled={busy} onClick={()=>studentAction(u,'archive')}>Archive</Button>)}</div>)}</div>;
+ const selectedStudents=students.filter(u=>selected.includes(u.id));
+ const accountRows=(users,classroom=false)=><div className="roster">{users.map(u=><div className="roster-row" key={u.id}>
+ {classroom&&<input className="roster-select" type="checkbox" aria-label={'Select '+u.name+' ('+u.permanentId+')'} checked={selected.includes(u.id)} disabled={busy} onChange={e=>toggleStudent(u.id,e.target.checked)}/>}<RosterName account={u} post={post} onSaved={updateRoster}/>{u.role==='student'&&<span className={'heyotto-roster '+(checks[u.id]?.state==='verified'?'verified':u.keySaved?'saved':'missing')} title={checks[u.id]?.message||'A saved key is not proof that the provider is currently available.'}>{checks[u.id]?.state==='verified'?'HeyOtto verified':checks[u.id]?.state==='failed'?'HeyOtto check failed':checks[u.id]?.state==='checking'?'Checking…':u.keySaved?'HeyOtto key saved':'No HeyOtto key'}</span>}{u.role==='student'&&!u.disabled&&!u.keySaved&&<RosterKey account={u} post={post} onSaved={updateRoster}/>}{u.role==='student'&&u.keySaved&&!u.disabled&&<Button disabled={checks[u.id]?.state==='checking'} onClick={()=>{if(confirm('Check this account with a short HeyOtto request? This may use a small amount of credit.'))checkConnection(u);}}>Check connection</Button>}<Button onClick={()=>setEdit(u)}>Edit account</Button>{classroom&&(u.disabled?<><Button disabled={busy} onClick={()=>studentAction([u],'restore-student')}>Restore</Button><Button disabled={busy} onClick={()=>studentAction([u],'delete-student')}>Delete permanently</Button></>:<Button disabled={busy} onClick={()=>studentAction([u],'archive')}>Archive</Button>)}</div>)}</div>;
  const assignments=(c={})=><><fieldset className="teacher-choices"><legend>Teachers</legend>{staff.filter(u=>!u.disabled||(c.teacherIds||[c.teacher]).includes(u.id)).map(u=><label key={u.id}><input type="checkbox" name="teacherIds" value={u.id} defaultChecked={(c.teacherIds||[c.teacher||me.user.id]).includes(u.id)} disabled={u.disabled}/> {u.name} ({u.role}){u.disabled?' · disabled':''}</label>)}</fieldset></>;;
  return <Modal title={admin?'Studio settings':'My classrooms'} onClose={onClose} wide><div className="toolbar-actions">{[['classes','Classrooms'],['tools','Classroom tool access'],...(admin?[['staff','Staff']]:[]),['account','My account']].map(([id,label])=><Button key={id} className={tab===id?'primary':''} onClick={()=>setTab(id)}>{label}</Button>)}</div>{error&&<p className="error-box" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
- {['classes','tools'].includes(tab)&&<label>Classroom / school<select value={cid} disabled={busy} onChange={e=>{setEdit(null);setArchive(false);setCid(e.target.value);}}><option value="">Choose a classroom</option>{me.classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
+ {['classes','tools'].includes(tab)&&<label>Classroom / school<select value={cid} disabled={busy} onChange={e=>{setEdit(null);setSelected([]);setArchive(false);setCid(e.target.value);}}><option value="">Choose a classroom</option>{me.classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
  {tab==='tools'&&me.classes.filter(c=>c.id===cid).map(c=><StudioPolicy key={c.id} classroom={c} api={api} post={post}/>)}
  {tab==='classes'&&<>{cid&&<React.Fragment key={cid}>
-  <div className="toolbar-actions" aria-label="Student roster"><Button type="button" aria-pressed={!archive} className={!archive?'primary':''} onClick={()=>setArchive(false)}>Current students</Button><Button type="button" aria-pressed={archive} className={archive?'primary':''} onClick={()=>setArchive(true)}>Archive</Button></div>
+  <div className="toolbar-actions" aria-label="Student roster"><Button type="button" aria-pressed={!archive} className={!archive?'primary':''} disabled={busy} onClick={()=>switchArchive(false)}>Current students</Button><Button type="button" aria-pressed={archive} className={archive?'primary':''} disabled={busy} onClick={()=>switchArchive(true)}>Archive</Button></div>
   {loading?<p role="status">Loading students…</p>:accountRows(archive?roster.filter(u=>u.disabled):active,true)}
   <StudentSetup cid={cid} Button={Button} busy={busy} post={post} run={run}/>
   {admin&&me.classes.filter(c=>c.id===cid).map(c=><section key={c.id}>{form('Classroom settings',`/classes/${cid}`,<>{field('name','School / classroom name','text',c.name)}{assignments(c)}</>)}</section>)}
@@ -114,7 +117,7 @@ function StudentSetup({cid,Button,busy,post,run}){
   }}>
    <fieldset disabled={busy}>
     <div className="form-grid">
-     {batch?<><label>School prefix<input name="prefix" placeholder="thomas" value={prefix} onChange={e=>setPrefix(e.target.value)} maxLength={40} required/></label>
+     {batch?<><label>School prefix<input name="prefix" value={prefix} onChange={e=>setPrefix(e.target.value)} maxLength={40} required/></label>
       <label>Number of students<input name="count" type="number" min="1" max="40" value={count} onChange={e=>setCount(e.target.value)} required/></label>
       <label>Start numbering at<input name="start" type="number" min="1" max="9999" value={start} onChange={e=>setStart(e.target.value)} required/></label></>:<>
       <label>Name<input name="name" maxLength={80} required/></label>

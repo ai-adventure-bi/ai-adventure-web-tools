@@ -353,19 +353,12 @@ export async function api(req,env){
    await vault(env,'oracle_save_key',{account_id:vaultId,api_key:key},fail);
    await query(db,'UPDATE users SET key_saved=1 WHERE id=?',uid).run();
   }
-  let m=path.match(/^\/api\/classes\/([^/]+)(?:\/(roster|roster-order|students|student-batch|projects))?$/);
+  let m=path.match(/^\/api\/classes\/([^/]+)(?:\/(roster|students|student-batch|projects))?$/);
   if(m){const c=await classAccess(m[1]);
    if(m[2]==='projects'&&req.method==='GET')return json({class:c,projects:await all(db,'SELECT p.id,p.owner,p.slug,v.title,v.description,CASE WHEN length(v.thumbnail)>0 THEN 1 ELSE 0 END AS has_thumbnail,p.published_id,p.updated,p.colour,p.share_external,u.name AS author FROM projects p JOIN users u ON u.id=p.owner JOIN versions v ON v.id=p.published_id WHERE p.class_id=? AND p.trashed=0 ORDER BY p.updated DESC,p.id',c.id)});
    staff();
    if(!m[2]&&req.method==='POST'){admin();const b=await body(req);if(b.schoolId)fail(400,'Each classroom is its school. No separate school assignment is needed.');let assignments=[];if(user.role==='admin'&&(b.teacherIds!==undefined||b.teacherId!==undefined)){await checkAssignment(b);assignments=[query(db,'UPDATE classes SET teacher=? WHERE id=?',b.teacherIds[0],c.id),...teacherStatements(c.id,b.teacherIds)];}await db.batch([query(db,'UPDATE classes SET name=?,description=?,shared=? WHERE id=?',text(b.name===undefined?c.name:b.name,'Classroom name'),b.description===undefined?c.description:String(b.description).slice(0,300),INTER_SCHOOL_SHARING?(b.shared===undefined?c.shared:(b.shared?1:0)):0,c.id),...assignments]);return json({ok:true});}
-   if(m[2]==='roster'&&req.method==='GET')return json({users:(await all(db,"SELECT * FROM users WHERE class_id=? AND role='student' ORDER BY roster_position NULLS LAST,name,id",c.id)).map(safeUser)});
-   if(m[2]==='roster-order'&&req.method==='POST'){
-    const {ids}=await body(req,64000);
-    const current=await all(db,"SELECT id FROM users WHERE class_id=? AND role='student' AND disabled=0",c.id);
-    if(!Array.isArray(ids)||ids.length!==current.length||new Set(ids).size!==ids.length||current.some(row=>!ids.includes(row.id)))fail(409,'The roster changed. Reopen it and try again.');
-    await db.batch(ids.map((uid,position)=>query(db,"UPDATE users SET roster_position=? WHERE id=? AND class_id=? AND role='student' AND disabled=0",position,uid,c.id)),{accountManagement:true});
-    return json({ok:true});
-   }
+   if(m[2]==='roster'&&req.method==='GET')return json({users:(await all(db,"SELECT * FROM users WHERE class_id=? AND role='student' ORDER BY name,id",c.id)).map(safeUser)});
    if(['students','student-batch'].includes(m[2])&&req.method==='POST'){
     const b=await body(req,6000);
     const password=text(b.password,'Password',100);
