@@ -1,7 +1,7 @@
 import {chat as topbotChat} from '../topbot/server.mjs';
 import {generateOttoImage,downloadOttoImage} from '../3d-lab/lab/heyotto.mjs';
 import {accountTripo} from '../3d-lab/lab/account-tripo.mjs';
-import {validateLabProject,validateLabPrintProject} from '../3d-lab/lab/api.mjs';
+import {validateLabProject,validateLabPrintProject,renderLabThumbnail} from '../3d-lab/lab/api.mjs';
 import {validateRecipe} from '../topbot/js/recipe-validation.js';
 import {createHandler} from '../web-hq/api/index.mjs';
 export default createHandler({basePath:'/web-hq',environment:()=>({
@@ -16,7 +16,7 @@ export default createHandler({basePath:'/web-hq',environment:()=>({
  STUDIO_TOPBOT_ACCOUNTS:process.env.WEB_HQ_TOPBOT_ACCOUNTS,
  validateTopbotRecipe:validateRecipe,
  STUDIO_LAB_ACCOUNTS:process.env.WEB_HQ_LAB_ACCOUNTS,
- validateLabProject,
+ validateLabProject,renderLabThumbnail,
  validateLabPrintProject,
  labTripo:accountTripo(process.env.WEB_HQ_TRIPO_API_KEY),
  DATABASE_URL:process.env.WEB_HQ_DATABASE_URL,

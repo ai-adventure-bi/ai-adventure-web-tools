@@ -1,3 +1,4 @@
+import {studioCreations} from './studio-creations.mjs';
 import {numberedCode,groundedAnswer} from './question-lines.mjs';
 const INTER_SCHOOL_SHARING=false;
 import {projectModel,attachedMetadata} from './project-ml.mjs';
@@ -131,9 +132,9 @@ export async function api(req,env){
   if(path==='/api/studio/home'&&req.method==='GET'){
    const available={ml:env.STUDIO_ML_PREVIEW==='1',sundial:env.STUDIO_SUNDIAL_PREVIEW==='1'&&!!env.STUDIO_SUNDIAL_ORIGIN};
    if(user?.role==='student'){
-    const [global,local]=await Promise.all([readPolicy(db,null),readPolicy(db,user.class_id)]);
-    for(const tool of Object.keys(studioTools).filter(tool=>tool!=='quake')){
-     if(global.rules[tool]?.enabled===false||local.rules[tool]?.enabled===false)available[tool]=false;
+    const local=await readPolicy(db,user.class_id);
+    for(const tool of Object.keys(studioTools)){
+     if(local.rules[tool]?.enabled===false)available[tool]=false;
     }
    }
    return json({user:user?safeUser(user):null,available});
@@ -188,6 +189,8 @@ export async function api(req,env){
   const topbot=topbotRoute(path);
   if(topbot)return await studioTopbot({req,url,match:topbot,env,user,db,json,fail,body,limit});
   if(!user)fail(401,'Sign in to visit your class.');
+  const creations=path.match(/^\/api\/studio\/creations\/(webhq|topbot|lab3d|ml)(?:\/([a-zA-Z0-9_-]+))?$/);
+  if(creations)return await studioCreations({req,url,match:creations,env,user,db,json,fail,limit});
   const staff=()=>{if(!['teacher','admin'].includes(user.role))fail(403,'This is a teacher control.');};
   const classAccess=async cid=>{const c=await first(db,'SELECT * FROM classes WHERE id=?',cid);if(!c||(user.role!=='admin'&&!await manages(c.id)&&!(user.role==='student'&&user.class_id===c.id)))fail(404,'That class is not available.');return c;};
   const projectAccess=async(pid,edit=false,allowTrashed=false)=>{const p=await first(db,'SELECT * FROM projects WHERE id=?',pid);if(!p)fail(404,'Project not found.');await classAccess(p.class_id);if(edit&&p.owner!==user.id&&user.role==='student')fail(403,'You can edit only your own sites.');if(p.trashed&&!allowTrashed)fail(409,'This website is in trash. Restore it before editing.');return p;};
@@ -205,7 +208,7 @@ export async function api(req,env){
   const policyRoute=path.match(/^\/api\/studio\/policy(?:\/([^/]+))?$/);
   if(policyRoute){
    const cid=policyRoute[1]??null;
-   if(cid===null)admin();
+   if(cid===null)fail(404,'Tool access is managed per classroom.');
    else await classAccess(cid);
    if(req.method==='GET')return json(await readPolicy(db,cid));
    if(req.method==='POST'){staff();return json(await writePolicy(db,cid,user,await body(req,12000),fail));}
@@ -323,7 +326,7 @@ export async function api(req,env){
   const community=path.match(/^\/api\/community\/([^/]+)$/);
   if(community&&req.method==='GET'){let school=await first(db,'SELECT id,name,slug,description FROM classes WHERE slug=? AND shared=1',community[1]);if(!school){const legacy=await all(db,'SELECT c.id,c.name,c.slug,c.description FROM classes c JOIN schools s ON s.id=c.school_id WHERE s.slug=? AND c.shared=1',community[1]);if(legacy.length===1)school=legacy[0];}if(!school)fail(404,'That school is not sharing websites.');return json({school,projects:await all(db,'SELECT p.id,p.owner,p.slug,p.published_id,p.colour,v.title,v.description,CASE WHEN length(v.thumbnail)>0 THEN 1 ELSE 0 END AS has_thumbnail,u.name AS author,c.slug AS "classSlug",c.name AS "className" FROM projects p JOIN versions v ON v.id=p.published_id JOIN users u ON u.id=p.owner JOIN classes c ON c.id=p.class_id WHERE c.id=? AND p.trashed=0 AND p.share_external=1 ORDER BY v.title,p.id',school.id)});}
   if(path==='/api/classes'&&req.method==='POST'){
-   staff();const b=await body(req),name=text(b.name,'Class name'),slug=cleanSlug(b.slug||name);if(!slug)fail(400,'Choose a class address.');await checkAssignment(b);if(user.role==='teacher'&&(b.teacherIds.length!==1||b.teacherIds[0]!==user.id||b.schoolId))fail(403,'An admin assigns classroom teachers.');
+   admin();const b=await body(req),name=text(b.name,'Class name'),slug=cleanSlug(b.slug||name);if(!slug)fail(400,'Choose a class address.');await checkAssignment(b);
    const cid=id();await db.batch([query(db,'INSERT INTO classes(id,name,slug,teacher,shared,description,created) VALUES(?,?,?,?,?,?,?)',cid,name,slug,b.teacherIds[0],INTER_SCHOOL_SHARING&&b.shared===true?1:0,String(b.description||'').slice(0,300),now()),...teacherStatements(cid,b.teacherIds)]);return json({id:cid});
   }
 
@@ -348,7 +351,7 @@ export async function api(req,env){
   if(m){const c=await classAccess(m[1]);
    if(m[2]==='projects'&&req.method==='GET')return json({class:c,projects:await all(db,'SELECT p.id,p.owner,p.slug,v.title,v.description,CASE WHEN length(v.thumbnail)>0 THEN 1 ELSE 0 END AS has_thumbnail,p.published_id,p.updated,p.colour,p.share_external,u.name AS author FROM projects p JOIN users u ON u.id=p.owner JOIN versions v ON v.id=p.published_id WHERE p.class_id=? AND p.trashed=0 ORDER BY p.updated DESC,p.id',c.id)});
    staff();
-   if(!m[2]&&req.method==='POST'){const b=await body(req);if(b.schoolId)fail(400,'Each classroom is its school. No separate school assignment is needed.');if(user.role!=='admin'&&(b.teacherIds!==undefined||b.teacherId!==undefined||b.schoolId))fail(403,'Only admins assign classroom teachers.');let assignments=[];if(user.role==='admin'&&(b.teacherIds!==undefined||b.teacherId!==undefined)){await checkAssignment(b);assignments=[query(db,'UPDATE classes SET teacher=? WHERE id=?',b.teacherIds[0],c.id),...teacherStatements(c.id,b.teacherIds)];}await db.batch([query(db,'UPDATE classes SET name=?,description=?,shared=? WHERE id=?',text(b.name===undefined?c.name:b.name,'Classroom name'),b.description===undefined?c.description:String(b.description).slice(0,300),INTER_SCHOOL_SHARING?(b.shared===undefined?c.shared:(b.shared?1:0)):0,c.id),...assignments]);return json({ok:true});}
+   if(!m[2]&&req.method==='POST'){admin();const b=await body(req);if(b.schoolId)fail(400,'Each classroom is its school. No separate school assignment is needed.');let assignments=[];if(user.role==='admin'&&(b.teacherIds!==undefined||b.teacherId!==undefined)){await checkAssignment(b);assignments=[query(db,'UPDATE classes SET teacher=? WHERE id=?',b.teacherIds[0],c.id),...teacherStatements(c.id,b.teacherIds)];}await db.batch([query(db,'UPDATE classes SET name=?,description=?,shared=? WHERE id=?',text(b.name===undefined?c.name:b.name,'Classroom name'),b.description===undefined?c.description:String(b.description).slice(0,300),INTER_SCHOOL_SHARING?(b.shared===undefined?c.shared:(b.shared?1:0)):0,c.id),...assignments]);return json({ok:true});}
    if(m[2]==='roster'&&req.method==='GET')return json({users:(await all(db,"SELECT * FROM users WHERE class_id=? AND role='student' ORDER BY name",c.id)).map(safeUser)});
    if(m[2]==='students'&&req.method==='POST'){
     const b=await body(req),uid=id(),permanent=text(b.permanentId,'Permanent ID',80),username=permanent.toLowerCase(),password=text(b.password,'Password',100);

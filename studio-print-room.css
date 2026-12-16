@@ -55,3 +55,10 @@
   .print-room-stats { grid-template-columns:repeat(2,minmax(0,1fr)) }
   .studio-print-room h1 { margin:10px 0 16px }
 }
+.studio-home-link {
+ display:inline-flex;align-items:center;justify-content:center;justify-self:start;
+ min-height:48px;padding:0 16px;border:1px solid #c9c6b9;border-radius:12px;
+ background:#fffdf6;color:#17231d;font:800 13px system-ui,sans-serif;text-decoration:underline;
+}
+.studio-home-link:hover { border-color:#775be8 }
+#topbotPrintEntry { margin-top:16px }

@@ -2,11 +2,10 @@ import React, {useEffect, useState} from 'react';
 import {studioTools} from './studio-tools.mjs';
 
 export function StudioPolicy({classroom, api, post}) {
-  const path = classroom ? '/studio/policy/' + encodeURIComponent(classroom.id) : '/studio/policy';
+  const path = '/studio/policy/' + encodeURIComponent(classroom.id);
   const [policy, setPolicy] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const [expiry, setExpiry] = useState('');
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
@@ -14,8 +13,6 @@ export function StudioPolicy({classroom, api, post}) {
     api(path).then(result => {
       if (!active) return;
       setPolicy(result);
-      const date = result.session?.expiresAt && new Date(result.session.expiresAt);
-      if (date) setExpiry(new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16));
     }).catch(error => { if (active) setNotice(error.message); });
     return () => { active = false; };
   }, [path, reload]);
@@ -37,17 +34,17 @@ export function StudioPolicy({classroom, api, post}) {
   };
 
   return <form className="add-student" onSubmit={save}>
-    <h3>{classroom ? classroom.name + ' tool access' : 'Global tool access'}</h3>
+    <h3>{classroom.name + ' tool access'}</h3>
     {notice && <p role="status">{notice}</p>}
     {policy && <fieldset disabled={busy}>
       <legend>Enabled tools</legend>
-      <p>Check a tool to enable it. Global settings remain in force for every classroom.</p>
+      <p>Choose the tools students can open in this classroom.</p>
       <div className="teacher-choices tool-toggles">{Object.entries(studioTools).map(([tool,{label}])=>{
         const rule=policy.rules[tool]??{enabled:true};
         return <label key={tool}><input type="checkbox" checked={rule.enabled} onChange={e=>update(tool,{enabled:e.target.checked,hidden:false,blocked:[]})}/> {label}</label>;
       })}</div>
       <button className="button primary">Save tool access</button>
     </fieldset>}
-    <button className="button" type="button" disabled={busy} onClick={() => {setPolicy(null); setNotice(''); setExpiry(''); setReload(reload+1);}}>Reload settings</button>
+    <button className="button" type="button" disabled={busy} onClick={() => {setPolicy(null); setNotice(''); setReload(reload+1);}}>Reload settings</button>
   </form>;
 }

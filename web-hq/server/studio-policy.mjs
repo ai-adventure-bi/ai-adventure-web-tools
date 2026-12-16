@@ -46,11 +46,8 @@ const sessionCapabilities = new Set(['ai', 'tripo', 'publish', 'camera', 'microp
 export async function requireStudentCapability(db, user, tool, capability, fail) {
   if (user.role !== 'student') return;
   if (!user.class_id || !Object.hasOwn(studioTools, tool)) fail(403, 'This tool requires a classroom.');
-  const [global, classroom] = await Promise.all([readPolicy(db, null), readPolicy(db, user.class_id)]);
-  for (const policy of [global, classroom]) {
-    const rule = policy.rules[tool];
-    if (rule?.enabled === false) fail(403, 'This action is disabled for your classroom.');
-  }
+  const classroom = await readPolicy(db, user.class_id);
+  if (classroom.rules[tool]?.enabled === false) fail(403, 'This action is disabled for your classroom.');
   const session = classroom.session;
   if (session && sessionCapabilities.has(capability) &&
       (!session.open || (session.expiresAt !== null && session.expiresAt <= Date.now()))) fail(403, 'Ask your teacher to open the classroom session.');

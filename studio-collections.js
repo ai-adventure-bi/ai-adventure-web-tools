@@ -128,12 +128,12 @@ export function mountSavedProjects({panel,label,list,load,preview,open,read,save
  let active=null;
  let pending=null;
  let saving=false;
- const gallery=savedGallery({label,list,load,preview,
-  async open(data,item){
-   if(await open(data,item)===false)return false;
-   active=item;pending=null;title.value=item.title;
-   status.textContent='Opened '+item.title+'.';
-  },
+ async function openItem(data,item){
+  if(await open(data,item)===false)return false;
+  active=item;pending=null;title.value=item.title;
+  status.textContent='Opened '+item.title+'.';
+ }
+ const gallery=savedGallery({label,list,load,preview,open:openItem,
   async print(item){
    const result=await print(item.id);
    if(active?.id===item.id)active.queued_at=Date.now();
@@ -170,7 +170,28 @@ export function mountSavedProjects({panel,label,list,load,preview,open,read,save
  };
  openButton.onclick=()=>void launch('open');
  printButton.onclick=()=>void launch('print');
- return {open:()=>launch('open'),reset(){active=null;pending=null;title.value='';}};
+ async function openCreation(id){
+  if(!/^[a-f0-9-]{36}$/.test(id||''))return;
+  try{
+   status.textContent='Opening saved creation…';
+   const data=await load(id);
+   let offset=0;
+   do{
+    const page=await list(offset);
+    const item=page.items.find(entry=>entry.id===id);
+    if(item){
+     await openItem(data,item);
+     const url=new URL(location.href);
+     url.searchParams.delete('creation');
+     history.replaceState(history.state,'',url);
+     return;
+    }
+    offset=page.nextOffset;
+   }while(offset!=null);
+   throw Error('Saved creation not found.');
+  }catch(error){status.textContent=error.message;}
+ }
+ return {open:()=>launch('open'),openCreation,reset(){active=null;pending=null;title.value='';}};
 }
 export function classroomCards({panel,classroom,classes,onSelect,action='View classroom'}){
  const fieldset=classroom.closest('fieldset');

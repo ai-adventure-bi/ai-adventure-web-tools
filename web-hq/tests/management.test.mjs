@@ -55,6 +55,15 @@ test('published gallery thumbnails persist with their snapshot and reject active
   assert.equal((await f.request(`/projects/${id}/publish`,cookie,{revision:0,thumbnail:'data:image/svg+xml,<svg/>'})).status,400);
   assert.equal((await f.request(`/projects/${id}/publish`,cookie,{revision:0,thumbnail})).status,200);
   assert.equal((await f.request('/classes/oak/projects',cookie)).body.projects[0].has_thumbnail,1);
+  const creations=await f.request('/studio/creations/webhq',cookie);
+  assert.equal(creations.body.items.length,1);
+  assert.deepEqual(Object.keys(creations.body.items[0]).sort(),['id','title']);
+  const previewUrl=`https://test/api/studio/creations/webhq/${id}`;
+  const readonly=await api(new Request(previewUrl,{headers:{cookie}}),{DB:f.DB});
+  assert.equal(readonly.headers.get('content-type'),'image/jpeg');
+  const other=await f.login('visitor');
+  const denied=await api(new Request(previewUrl,{headers:{cookie:other}}),{DB:f.DB});
+  assert.equal(denied.status,404);
   const published=f.DB.raw.prepare('SELECT published_id FROM projects WHERE id=?').get(id);const image=await api(new Request(`https://test/api/thumbnails/${id}/${published.published_id}`,{headers:{cookie}}),{DB:f.DB});assert.equal(image.status,200);assert.equal(image.headers.get('content-type'),'image/jpeg');
   const project=(await f.request('/projects/'+id,cookie)).body.project;
   await f.request(`/projects/${id}/save`,cookie,{...project,title:'Private draft'});

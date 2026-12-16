@@ -453,6 +453,12 @@ $('export-model').onclick=async()=>{if(model){const trained=model;try{const neur
 try{account=await access();$('library-view').hidden=account.role==='guest';if(account.role!=='student'&&account.role!=='guest'){
  if(!account.classes?.length)throw Error('No assigned classrooms.');
  const select=$('class-choice');for(const c of account.classes){const o=document.createElement('option');o.value=c.id;o.textContent=c.name;select.append(o);}
+ const requestedClass=new URLSearchParams(location.search).get('class');
+ if(account.classes.some(c=>c.id===requestedClass))select.value=requestedClass;
  account.classId=select.value;$('teacher-class').hidden=false;$('pending-section').hidden=false;
  select.onchange=async()=>{if(datasetBusy||uploading||collecting||(dirty&&classes.some(c=>c.examples.length)&&!confirm('Discard unsaved examples and switch classroom?'))){select.value=account.classId;return;}account={...account,classId:select.value};setMode('image');reset();$('dataset-title').value='';await listDatasets();};
- }$('account').textContent=account.name;$('studio').hidden=false;setMode('image');reset();if(account.role!=='guest'){await listDatasets();if(new URLSearchParams(location.search).get('view')==='library')showView('library');}status(account.role==='guest'?'Guest mode. Train and test here, or sign in to save projects.':'');setInterval(recheck,5000);}catch(error){status(error.message);}
+ }$('account').textContent=account.name;$('studio').hidden=false;setMode('image');reset();if(account.role!=='guest'){await listDatasets();if(new URLSearchParams(location.search).get('view')==='library')showView('library');}status(account.role==='guest'?'Guest mode. Train and test here, or sign in to save projects.':'');const target=new URL(location.href),creation=target.searchParams.get('creation');
+ if(account.role!=='guest'&&/^[a-f0-9-]{36}$/.test(creation||'')){
+  target.searchParams.delete('creation');history.replaceState(history.state,'',target);await openDataset(creation);
+ }
+ setInterval(recheck,5000);}catch(error){status(error.message);}

@@ -68,4 +68,5 @@ export async function mountAccountProjects({read,opened,beforeOpen,saved}){
  document.getElementById('teacherToggle').hidden=true;
  window.addEventListener('studio-login',()=>void syncAccess());
  await syncAccess();
+ if(!panel.hidden)await projects.openCreation(new URLSearchParams(location.search).get('creation'));
 }

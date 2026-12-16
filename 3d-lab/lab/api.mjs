@@ -1,3 +1,4 @@
+import {meshThumbnail} from './creation-thumbnail.js';
 import {exportWorkshopSTL} from './print-export.js';
 import {tripoAssetHost} from './tripo-hosts.mjs';
 import {randomInt,randomUUID,createHash} from 'node:crypto';
@@ -21,6 +22,10 @@ function readProject(input){
 }
 function disposeMeshes(meshes){for(const mesh of meshes){mesh.geometry.dispose();mesh.material.dispose();}}
 export function validateLabProject(packed){disposeMeshes(readProject({packed}));}
+export function renderLabThumbnail(packed){
+ const meshes=readProject({packed});
+ try{return meshThumbnail(meshes);}finally{disposeMeshes(meshes);}
+}
 function requireConnected(meshes){
  if(!sceneConnectivity(meshes).connected)bad(409,'Floating parts found. Attach or remove detached sections before sending to print.');
 }

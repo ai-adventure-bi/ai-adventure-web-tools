@@ -32,15 +32,18 @@ test('classroom policy isolates classes and records the actor behind each revisi
     assert.match(cookie,/^adventure_session=.+; Path=\/;/);
     cookies.set(name,cookie.split(';')[0]);
   }
+  assert.equal((await call('first','/classes',{name:'New class'})).status,403);
+  assert.equal((await call('first','/classes/a',{name:'Changed'})).status,403);
   const classPath = '/studio/policy/a';
   const disabled = {revision:0,rules:{webhq:{enabled:false,hidden:false,blocked:[]}},session:null};
   assert.equal((await call('other',classPath,disabled)).status,404);
   assert.equal((await call('alice',classPath,disabled)).status,403);
-  assert.equal((await call('first','/studio/policy',disabled)).status,403);
+  assert.equal((await call('first','/studio/policy',disabled)).status,404);
   assert.equal((await call('first',classPath,disabled)).status,200);
   assert.equal((await call('second',classPath,disabled)).status,409);
   assert.equal((await (await call('second',classPath)).json()).revision,1);
   assert.equal((await call('alice','/my-projects')).status,403);
+  assert.equal((await call('alice','/studio/creations/webhq')).status,200);
   assert.equal((await call('alice','/projects',{classId:'b',title:'Blocked'})).status,403);
   assert.equal((await call('ben','/my-projects')).status,200);
   assert.equal((await call('cara','/my-projects')).status,200);
@@ -55,8 +58,8 @@ test('classroom policy isolates classes and records the actor behind each revisi
   assert.equal((await call('alice','/my-projects')).status,403);
   assert.equal((await call('alice','/projects/handle/assist',{})).status,403);
   assert.equal((await call('ben','/my-projects')).status,200);
-  assert.equal((await call('admin','/studio/policy',disabled)).status,200);
-  assert.equal((await call('cara','/my-projects')).status,403);
+  assert.equal((await call('admin','/studio/policy',disabled)).status,404);
+  assert.equal((await call('cara','/my-projects')).status,200);
 
   const crossToolRequest = new Request('https://test/topbot', {headers:{cookie:cookies.get('cara')}});
   assert.equal((await studioSession(crossToolRequest,DB)).user.id,'cara');

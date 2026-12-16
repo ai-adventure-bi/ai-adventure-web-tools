@@ -19,7 +19,7 @@ export async function mountAccountSaves({readDesign,openDesign,exportPrintJob,pr
  const savePanel=document.getElementById('topSavePanel');
  mountPrintRoom({entry:openRoom,tool:'TopBot',noun:'Tops',request,load:request,
   preview:previewPrintJob,exportSTL:exportPrintJob,filament:true});
- mountSavedProjects({panel,printButton,label:'tops',
+ const projects=mountSavedProjects({panel,printButton,label:'tops',
   async list(offset){const data=await request('?offset='+offset);return {items:data.designs,nextOffset:data.nextOffset};},
   load:id=>request('/'+encodeURIComponent(id)),
   preview:previewDesign,open:openDesign,
@@ -44,4 +44,5 @@ export async function mountAccountSaves({readDesign,openDesign,exportPrintJob,pr
  }
  window.addEventListener('studio-login',()=>void syncAccess());
  await syncAccess();
+ if(!panel.hidden)await projects.openCreation(new URLSearchParams(location.search).get('creation'));
 }

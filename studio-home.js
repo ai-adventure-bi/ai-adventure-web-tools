@@ -1,83 +1,135 @@
 const tools=[
- ['webhq','Web HQ','Make websites and games.','#bdf568','/web-hq',false,'💻'],
- ['topbot','TopBot','Design a spinning top.','#86dfff','/topbot/',true,'🌀'],
- ['lab3d','3D Lab','Build and edit 3D models.','#bdf568','/3d-lab/',true,'✦'],
- ['quake','Quake Quest','Investigate real earthquakes.','#ffa05c','/quake-quest/',true,'🌍'],
- ['sundial','Sundial','Explore and build a shared world.','#bca8f5','/sundial/',false,'☀'],
- ['ml','Machine Learning Studio','Train an image or sound model.','#a5def8','/machine-learning/',true,'🧠']
+ ['webhq','Web HQ','Make websites and games.','#bdf268','/web-hq',false,'💾','Websites'],
+ ['topbot','TopBot','Design a spinning top.','#e9f2f8','/topbot/',true,'🌀','Spinning tops'],
+ ['lab3d','3D Lab','Build and edit 3D models.','#eef7dc','/3d-lab/',true,'✦','3D models'],
+ ['quake','Quake Quest','Investigate real earthquakes.','#fff0df','/quake-quest/',true,'🌍'],
+ ['sundial','Sundial','Explore and build a shared world.','#eee7fc','/sundial/',false,'☀'],
+ ['ml','Machine Learning Studio','Train an image or sound model.','#e9f2f8','/machine-learning/',true,'🧠','ML models']
 ];
 const el=id=>document.getElementById(id);
 const form=el('signin');
-async function api(path,body,headers={}){
- const response=await fetch('/web-hq/api/'+path,{cache:'no-store',headers,...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
+const dialog=el('creations');
+const creations=el('creation-content');
+let user=null,available={},generation=0;
+const node=(tag,text,className)=>{
+ const item=document.createElement(tag);
+ if(text)item.textContent=text;
+ if(className)item.className=className;
+ return item;
+};
+function button(text,action,className='button'){
+ const item=node('button',text,className);item.type='button';item.onclick=action;return item;
+}
+async function api(path,body){
+ const response=await fetch('/web-hq/api/'+path,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
  const data=await response.json();
- if(!response.ok)throw Object.assign(Error(data.error||'Studio is unavailable.'),{status:response.status});
+ if(!response.ok)throw Error(data.error||'Studio is unavailable.');
  return data;
 }
-function render(user,available){
- const student=user?.role==='student';
- el('personal').hidden=!user;
- el('teacher').hidden=!user||student;
- renderCreations(user,available,student);
+const blocked=(id,guest)=>available[id]===false||(!user&&!guest);
+function renderTools(){
+ el('studio-nav').hidden=!user;
+ el('settings-button').hidden=!user||user.role==='student';
  form.hidden=!!user;el('session').hidden=!user;el('name').textContent=user?.name||'';
- el('tools').replaceChildren(...tools.filter(([id,,,,guest])=>available?.[id]!==false&&(user||guest)).map(([,title,description,color,url,guest,icon])=>{
-  const card=document.createElement('a');card.className='tool';card.href=url;card.style.setProperty('--card',color);
-  const inner=document.createElement('span');inner.className='tool-inner';
-  for(const [tag,klass,value] of [['span','icon',icon],['h2','',title],['p','description',description],['span','open',user?'Open tool →':'Try as a guest →']]){
-   const item=document.createElement(tag);item.className=klass;item.textContent=value;inner.append(item);
-  }
-  card.append(inner);return card;
+ el('role').textContent=user?({student:'Student',teacher:'Teacher',admin:'Admin'}[user.role]):'';
+ el('avatar').textContent=user?.name.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join('').toUpperCase()||'';
+ el('intro').textContent=user?'Choose a tool to get started.':'Sign in to use classroom tools, or try a tool as a guest.';
+ el('tools').replaceChildren(...tools.map(([id,title,description,color,url,guest,icon])=>{
+  const disabled=blocked(id,guest);
+  const card=node(disabled?'article':'a',null,'home-tool');
+  if(disabled)card.setAttribute('aria-disabled','true');else card.href=url;
+  card.style.setProperty('--card',color);
+  const mark=node('span',icon,'home-icon');mark.setAttribute('aria-hidden','true');
+  card.append(mark,node('h3',title),node('p',description),node('span',available[id]===false?'Unavailable':disabled?'Sign in to open':user?'Open tool →':'Try as a guest →'));
+  return card;
  }));
 }
-async function renderCreations(user,available,student){
- const container=el('creation-links');
- container.replaceChildren();
- if(!user)return;
- const groups=[
-  ['webhq','My websites','/web-hq/mine','my-projects','projects'],
-  ['topbot','My spinning tops','/topbot/','studio/topbot','designs'],
-  ['lab3d','My 3D models','/3d-lab/','studio/lab3d','projects'],
-  ['ml','My ML models','/machine-learning/?view=library','studio/ml/datasets?class='+encodeURIComponent(user.classId||''),'datasets']
- ];
- for(const [id,title,url,path,key] of groups){
-  if(available?.[id]===false||(!student&&id!=='webhq'&&id!=='ml'))continue;
-  const group=document.createElement('details');
-  const summary=document.createElement('summary');summary.textContent=title;
-  const link=document.createElement('a');link.href=url;link.textContent='Open '+title.toLowerCase();
-  const list=document.createElement('ul');
-  group.append(summary,link,list);container.append(group);
-  group.ontoggle=async()=>{
-   if(!group.open||(!student&&id==='ml'))return;
-   list.textContent='Loading…';
-   try{
-    const data=await api(path,undefined,{'X-Studio-Account':user.id});
-    if(!group.isConnected||!group.open)return;
-    const items=(data[key]||[]).filter(item=>!item.trashed&&(id!=='ml'||item.mine));
-    list.replaceChildren(...items.slice(0,6).map(item=>{
-     const entry=document.createElement('li');
-     if(id==='webhq'){
-      const draft=document.createElement('a');draft.href='/web-hq/draft/'+encodeURIComponent(item.id);draft.textContent=item.title;entry.append(draft);
-     }else entry.textContent=item.title;
-     return entry;
-    }));
-    if(!items.length)list.textContent='No saved creations here yet.';
-   }catch{if(group.isConnected)list.textContent='Creations could not load. Open the tool to try again.';}
-  };
+function showGroups(){
+ generation++;
+ const groups=node('div',null,'creation-groups');
+ for(const tool of tools.filter(entry=>entry[7]&&(user?.role==='student'||!['lab3d','topbot'].includes(entry[0])))){
+  const tile=button(tool[7],()=>void showGroup(tool),'creation-category');
+  const icon=node('span',tool[6],'home-icon');icon.setAttribute('aria-hidden','true');
+  tile.style.setProperty('--card',tool[3]);tile.prepend(icon);
+  groups.append(tile);
  }
+ creations.replaceChildren(groups);
+ groups.querySelector('button')?.focus();
 }
-function message(value){el('status').textContent=value;el('status').hidden=!value;}
+async function showGroup([id,,,color,url,,icon,category]){
+ const current=++generation;
+ const locked=available[id]===false;
+ const back=button('← All categories',showGroups);
+ const grid=node('div',null,'creation-grid');
+ const notice=node('p',locked?'This tool is unavailable. Your previews are still here.':'');
+ notice.setAttribute('role','status');
+ let offset=0;
+ const more=button('Load more',()=>void load());
+ more.hidden=true;
+ creations.replaceChildren(back,node('h3',category),notice,grid,more);
+ back.focus();
+ function thumbnail(item){
+  const tile=node(locked?'article':'a',null,'creation-tile');
+  if(!locked){
+   const target=new URL(id==='webhq'?'/web-hq/draft/'+encodeURIComponent(item.id):url,location.origin);
+   if(id!=='webhq')target.searchParams.set('creation',item.id);
+   if(id==='ml'&&item.class_id)target.searchParams.set('class',item.class_id);
+   tile.href=target.pathname+target.search;
+  }
+  const placeholder=node('span',icon,'creation-placeholder');placeholder.style.background=color;
+  placeholder.setAttribute('aria-hidden','true');
+  const preview=node('img');preview.alt='';preview.loading='lazy';preview.hidden=true;
+  preview.onload=()=>{preview.hidden=false;placeholder.hidden=true;};
+  preview.src='/web-hq/api/studio/creations/'+id+'/'+encodeURIComponent(item.id);
+  tile.append(placeholder,preview,node('strong',item.title));
+  if(locked)tile.append(node('small','Preview only'));
+  return tile;
+ }
+ async function load(){
+  more.disabled=true;
+  notice.textContent='Loading previews…';
+  try{
+   const result=await api('studio/creations/'+id+'?offset='+offset);
+   if(current!==generation)return;
+   grid.append(...result.items.map(thumbnail));
+   offset=result.nextOffset;
+   more.hidden=offset===null;
+   notice.textContent=grid.childElementCount?(locked?'This tool is unavailable. Your previews are still here.':''):'No saved '+category.toLowerCase()+' yet.';
+  }catch(error){if(current===generation)notice.textContent=error.message;}
+  finally{more.disabled=false;}
+ }
+ await load();
+}
+function message(text){el('status').textContent=text;el('status').hidden=!text;}
 async function refresh(){
- try{const {user,available}=await api('studio/home');render(user,available);message('');}
- catch(error){render(null,{ml:false});message(error.message);}
+ try{
+  const state=await api('studio/home');
+  const changed=user?.id!==state.user?.id||JSON.stringify(available)!==JSON.stringify(state.available);
+  user=state.user;available=state.available;
+  if(changed&&dialog.open)dialog.close();
+  renderTools();message('');
+ }catch(error){user=null;available={ml:false,sundial:false};if(dialog.open)dialog.close();renderTools();message(error.message);}
 }
 form.onsubmit=async event=>{
- event.preventDefault();const button=form.querySelector('button');button.disabled=true;
+ event.preventDefault();const submit=form.querySelector('button');submit.disabled=true;
  try{await api('login',Object.fromEntries(new FormData(form)));form.reset();await refresh();}
  catch(error){form.elements.password.value='';message(error.message);}
- finally{button.disabled=false;}
+ finally{submit.disabled=false;}
 };
-el('signout').onclick=async()=>{
- try{await api('logout',{});await refresh();}catch(error){message(error.message);}
-};
+el('signout').onclick=async()=>{try{await api('logout',{});await refresh();}catch(error){message(error.message);}};
+el('creations-button').onclick=async()=>{await refresh();if(user&&!dialog.open){dialog.showModal();showGroups();}};
+dialog.onclose=()=>{generation++;creations.replaceChildren();};
+let settingsLoading=false;
+async function settings(tab){
+ if(settingsLoading)return;
+ settingsLoading=true;
+ try{const {openSettings}=await import('/web-hq/assets/home-settings.js');openSettings(tab,refresh);}
+ catch(error){message(error.message);}
+ finally{settingsLoading=false;}
+}
+el('settings-button').onclick=()=>void settings('classes');
+el('name').onclick=()=>void settings('account');
 window.addEventListener('pageshow',event=>{if(event.persisted)void refresh();});
-void refresh();
+await refresh();
+const initialSettings=new URLSearchParams(location.search).get('settings');
+if(user&&['account','classes'].includes(initialSettings))void settings(initialSettings);
