@@ -15,6 +15,7 @@ export function savedGallery({label,list,load,preview,open,print}){
  const grid=document.createElement('div');grid.className='studio-preview-grid';
  const notice=document.createElement('p');notice.setAttribute('role','status');
  const more=document.createElement('button');more.textContent='Load more';more.hidden=true;
+ dialog.classList.add('studio-gallery-window');
  body.append(notice,grid,more);
  let generation=0;
  let mode='open';
@@ -43,7 +44,9 @@ export function savedGallery({label,list,load,preview,open,print}){
     const image=document.createElement('img');image.src=url;image.alt='';picture.replaceChildren(image);
    }catch{if(epoch===generation)picture.textContent='Preview unavailable';}
   });};
-  if(observe){button.drawPreview=draw;observe.observe(button);}else draw();
+  if(item.thumbnail){
+   const image=document.createElement('img');image.src=item.thumbnail;image.alt='';picture.replaceChildren(image);
+  }else if(observe){button.drawPreview=draw;observe.observe(button);}else draw();
   button.onclick=async()=>{
    if(busy)return;
    busy=true;
@@ -156,7 +159,7 @@ export function mountSavedProjects({panel,label,list,load,preview,open,read,save
    const name=title.value.trim();
    if(!name){title.focus();throw Error('Enter a project name.');}
    const snapshot=await read();
-   const editable=active&&active.queued_at==null&&active.printed_at==null;
+   const editable=active&&active.title===name&&active.queued_at==null&&active.printed_at==null;
    const fingerprint=JSON.stringify([name,snapshot.fingerprint,editable?active.id:null]);
    if(pending?.fingerprint!==fingerprint)pending={fingerprint,id:editable?active.id:crypto.randomUUID(),replace:!!editable};
    const result=await save({...pending,title:name},snapshot);
@@ -168,4 +171,33 @@ export function mountSavedProjects({panel,label,list,load,preview,open,read,save
  openButton.onclick=()=>void launch('open');
  printButton.onclick=()=>void launch('print');
  return {open:()=>launch('open'),reset(){active=null;pending=null;title.value='';}};
+}
+export function classroomCards({panel,classroom,classes,onSelect,action='View classroom'}){
+ const fieldset=classroom.closest('fieldset');
+ classroom.closest('label').hidden=true;
+ const overview=document.createElement('section');overview.className='studio-class-list';
+ const detail=document.createElement('div');detail.className='studio-class-detail';detail.hidden=true;
+ const back=document.createElement('button');back.type='button';back.textContent='All classrooms';
+ const heading=document.createElement('h3');
+ detail.append(back,heading);fieldset.before(overview,detail);
+ back.onclick=()=>{
+  overview.hidden=false;detail.hidden=fieldset.hidden=true;
+  overview.querySelector('button')?.focus();
+ };
+ fieldset.hidden=true;
+ if(!classes.length){overview.textContent='No assigned classrooms.';return;}
+ for(const group of classes){
+  const card=document.createElement('article');card.className='studio-class-card';
+  const name=document.createElement('strong');name.textContent=group.name;
+  const button=document.createElement('button');button.type='button';button.textContent=action;
+  button.setAttribute('aria-label',action+' · '+group.name);
+  button.onclick=()=>{
+   classroom.value=group.id;
+   heading.textContent=group.name;
+   overview.hidden=true;detail.hidden=fieldset.hidden=false;
+   back.focus();onSelect();
+  };
+  card.append(name,button);overview.append(card);
+ }
+ return {reset:back.onclick};
 }

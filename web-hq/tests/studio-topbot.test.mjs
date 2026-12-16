@@ -46,7 +46,14 @@ test('TopBot account saves are private, reopenable, idempotent and scoped by cla
   assert.equal((await (await call(path,'b')).json()).designs.length,0);
   const queue = path+'/print-room?class=oak';
   const item = queue+'&id='+input.id+'&owner=a';
-  assert.equal((await call(path,'a',{...input,replace:true,title:'Updated in place'})).status,200);
+  assert.equal((await call(path,'a',{...input,replace:true,title:'Different'})).status,409);
+  const thumbnail='data:image/jpeg;base64,/9j/2Q==';
+  assert.equal((await call(path,'a',{...input,replace:true,thumbnail})).status,200);
+  assert.equal((await (await call(path,'a')).json()).designs[0].thumbnail,thumbnail);
+  const fork={...input,id:randomUUID(),title:'Second Top',thumbnail};
+  assert.equal((await call(path,'a',fork)).status,201);
+  assert.equal((await (await call(path+'/'+input.id,'a')).json()).title,input.title);
+  assert.equal((await (await call(path+'/'+fork.id,'a')).json()).title,fork.title);
   const print = path+'/print';
   assert.equal((await (await call(queue,'staff')).json()).jobs.length,0);
   assert.equal((await call(print,'c',{id:input.id})).status,404);
@@ -61,7 +68,7 @@ test('TopBot account saves are private, reopenable, idempotent and scoped by cla
   assert.equal(first.printed_at,null);
   assert.equal((await call(print,'a',{id:input.id})).status,200);
   const queued = (await (await call(queue,'staff')).json()).jobs;
-  assert.equal((await call(path,'a',{...input,replace:true,title:'Do not change the queued model'})).status,409);
+  assert.equal((await call(path,'a',{...input,replace:true,title:input.title})).status,409);
   assert.equal(queued.length,1);
   assert.equal(queued[0].queued_at,first.queued_at);
   assert.equal((await call(item,'other')).status,404);

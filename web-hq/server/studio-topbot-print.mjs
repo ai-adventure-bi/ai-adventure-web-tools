@@ -36,7 +36,8 @@ export async function studioTopbotPrint({req, url, env, user, db, json, fail, bo
       FROM topbot_designs d JOIN users u ON u.id=d.owner_id JOIN classes c ON c.id=d.class_id
       WHERE d.class_id=? AND d.id=? AND d.owner_id=? AND d.queued_at IS NOT NULL`, cid,id,owner).first();
     if (!job) fail(404, 'Print request not found.');
-    return json({...job,recipe:JSON.parse(job.recipe)});
+    const {studioThumbnail,...recipe}=JSON.parse(job.recipe);
+    return json({...job,recipe});
   }
   if (id && owner && req.method === 'POST') {
     const {printed} = await body(req, 2000);

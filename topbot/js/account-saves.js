@@ -23,7 +23,7 @@ export async function mountAccountSaves({readDesign,openDesign,downloadPrintJob,
   async list(offset){const data=await request('?offset='+offset);return {items:data.designs,nextOffset:data.nextOffset};},
   load:id=>request('/'+encodeURIComponent(id)),
   preview:previewDesign,open:openDesign,
-  read(){const design=readDesign();return {design,fingerprint:JSON.stringify(design)};},
+  read(){const design=readDesign();return {design,fingerprint:JSON.stringify([design.recipe,design.filament])};},
   save:(operation,snapshot)=>request('',{id:operation.id,replace:operation.replace,title:operation.title,...snapshot.design}),
   print:id=>request('/print',{id})
  });
@@ -33,6 +33,8 @@ export async function mountAccountSaves({readDesign,openDesign,downloadPrintJob,
    const mode=await request('?status=1');
    if(!mode.enabled)return;
    for(const item of document.querySelectorAll('[data-legacy-topbot-save]'))item.classList.add('hidden');
+   const legacy=document.getElementById('openPrintRoom');
+   if(legacy)legacy.hidden=true;
    panel.hidden=printButton.hidden=mode.staff;
    openRoom.hidden=!mode.staff;
    const summary=document.querySelector('#topSavePanel summary');

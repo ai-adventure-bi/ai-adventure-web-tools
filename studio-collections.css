@@ -24,3 +24,18 @@
 
 .studio-job-state{padding:4px 9px;border-radius:999px;background:#edf3d9;font-size:.8rem;font-weight:700}
 .studio-window .studio-staff-panel>summary{display:none}
+.studio-gallery-window{width:min(740px,94vw)}
+.studio-gallery-window .studio-preview-grid{grid-template-columns:repeat(auto-fill,minmax(min(132px,100%),1fr));gap:10px}
+.studio-gallery-window .studio-preview-card{max-width:178px;width:100%}
+.studio-class-list{display:grid;gap:10px}
+.studio-class-card{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border:1px solid #17231d;border-radius:15px;background:#fffdf6;box-shadow:0 3px 0 #17231d}
+.studio-class-detail{display:flex;align-items:center;gap:12px;margin:0 0 14px}
+.studio-class-detail h3{margin:0}
+.studio-window .studio-staff-panel{border:0;margin:0;padding:0}
+.studio-window .studio-staff-panel .studio-approval-row{display:grid;grid-template-columns:88px minmax(0,1fr);gap:6px 12px;align-items:start}
+.studio-staff-panel .studio-approval-row>img{grid-row:1 / span 4;grid-column:1;width:88px;height:74px;object-fit:contain;background:#f5f3e9;border-radius:8px}
+.studio-staff-panel .studio-approval-info,.studio-staff-panel .studio-approval-actions{grid-column:2;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.studio-staff-panel .studio-approval-row>p,.studio-staff-panel .studio-approval-row>div:not(.studio-approval-info){grid-column:2;margin:0}
+.studio-window .studio-staff-panel [data-credit-roster] li{margin:0}
+
+.studio-staff-panel [hidden]{display:none!important}

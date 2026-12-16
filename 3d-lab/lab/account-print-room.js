@@ -1,3 +1,4 @@
+import {classroomCards} from '/studio-collections.js';
 import {readStoredProject} from './files.js';
 import {unpackObjects} from './mesh.js';
 import {exportWorkshopSTL} from './print-export.js';
@@ -88,6 +89,6 @@ export async function mountWorkshopPrintRoom({request,download}) {
     if (!response.ok) throw Error('Sign in to Web HQ to see your classrooms.');
     const {classes} = await response.json();
     for (const group of classes) classroom.add(new Option(group.name,group.id));
-    await load();
+    classroomCards({panel,classroom,classes,onSelect:()=>run(load),action:'View models'});
   });
 }

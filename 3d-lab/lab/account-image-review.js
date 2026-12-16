@@ -1,4 +1,4 @@
-import {openStaffWindow} from '/studio-collections.js';
+import {classroomCards,openStaffWindow} from '/studio-collections.js';
 const studioApi = '/web-hq/api';
 const endpoint = studioApi+'/studio/lab3d/images';
 const labels = {pending:'Awaiting review',approved:'Approved',rejected:'Rejected'};
@@ -140,7 +140,10 @@ export async function mountAccountImageReview({openGenerated}={}) {
     const picture = document.createElement('img');
     picture.alt = image.title;
     picture.loading = 'lazy';
-    row.append(heading,state,picture);
+    const info=document.createElement('div');info.className='studio-approval-info';
+    const approvalActions=document.createElement('div');approvalActions.className='studio-approval-actions';
+    state.className='studio-job-state';info.append(heading,state);
+    row.className='studio-approval-row';row.append(picture,info,approvalActions);
     if (!student && image.status === 'pending') {
       for (const [decision,label] of [['approved','Approve'],['rejected','Reject']]) {
         const button = document.createElement('button');
@@ -153,7 +156,7 @@ export async function mountAccountImageReview({openGenerated}={}) {
           await load();
           notice.textContent = labels[decision];
         });
-        row.append(button);
+        approvalActions.append(button);
       }
     }
     if (generationEnabled && image.status === 'approved') renderGeneration(row,image);
@@ -233,6 +236,8 @@ export async function mountAccountImageReview({openGenerated}={}) {
         const {classes} = await jsonRequest(studioApi+'/me');
         classPicker.replaceChildren();
         for (const classroom of classes) classPicker.add(new Option(classroom.name,classroom.id));
+        if(!panel.querySelector('.studio-class-list'))classroomCards({panel,classroom:classPicker,classes,onSelect:()=>run(refreshPanel),action:'View approvals & credits'});
+        return;
       }
       await refreshPanel();
     });

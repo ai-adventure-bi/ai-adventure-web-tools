@@ -1,3 +1,4 @@
+import {classroomCards} from '/studio-collections.js';
 export function mountAccountPrintRoom({panel, request, download}) {
   const classroom = panel.querySelector('select');
   const results = panel.querySelector('[data-jobs]');
@@ -62,7 +63,6 @@ export function mountAccountPrintRoom({panel, request, download}) {
   return run(async () => {
     const {classes} = await request('/print-room');
     for (const c of classes) classroom.add(new Option(c.name,c.id));
-    if (classes.length) await load();
-    else status.textContent = 'You have no assigned classrooms.';
+    classroomCards({panel,classroom,classes,onSelect:()=>run(load),action:'View tops'});
   });
 }

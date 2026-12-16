@@ -2153,7 +2153,23 @@ void mountAccountSaves({
   downloadPrintJob: job => downloadTopRecipeStl({
     recipe:job.recipe, filament:job.filament, studentName:job.student_name, topCode:job.id.slice(0,8)
   }, {schoolName:job.class_name}),
-  readDesign: () => ({recipe:validate(JSON.parse(editor.value)), filament:filamentChoice.value}),
+  readDesign: () => {
+    const recipe=validate(JSON.parse(editor.value));
+    const thumbnail=document.createElement('canvas');
+    thumbnail.width=192;
+    thumbnail.height=136;
+    const context=thumbnail.getContext('2d');
+    let image;
+    if(context&&canvas.width&&canvas.height){
+      renderer.render(scene,camera);
+      context.fillStyle='#eeece0';context.fillRect(0,0,192,136);
+      const scale=Math.min(192/canvas.width,136/canvas.height);
+      const width=canvas.width*scale,height=canvas.height*scale;
+      context.drawImage(canvas,(192-width)/2,(136-height)/2,width,height);
+      image=thumbnail.toDataURL('image/jpeg',.72);
+    }
+    return {recipe,filament:filamentChoice.value,thumbnail:image};
+  },
   openDesign: design => {
     const recipe = validate(design.recipe);
     editor.value = JSON.stringify(recipe, null, 2);
