@@ -6,6 +6,7 @@ function categorySymbol(category){
 }
 const $=id=>document.getElementById(id);
 const oracleButton=$('consult-oracle');
+const classId=new URLSearchParams(location.search).get('class');
 let state=null, stream=null, busy=false, pending=null, seen=new Set(), currentRoom=null, restoreId=null, deleteTarget=null, welcomeText=null;
 function closeInventoryTiles(){for(const tile of document.querySelectorAll('.inventory-tile.is-open')){tile.classList.remove('is-open');tile.querySelector('.tile-heading').setAttribute('aria-expanded','false');}}
 document.addEventListener('pointerdown',event=>{if(!event.target.closest('.inventory-tile'))closeInventoryTiles();});
@@ -17,8 +18,8 @@ function ageStory() {
 }
 function placeOracleButton(){const b=oracleButton;b.hidden=state?.room.id!=='oracle-peak'||(state?.player_position?.altitude||'ground')!=='ground';if(!b.hidden){const entries=$('story').querySelectorAll('.entry:not(.command)');const last=entries[entries.length-1];if(last)last.append(b);}}
 function entry(text,cls=''){if($('story').lastChild?.textContent===text)return;const n=node('div',text,'entry '+cls);$('story').append(n);while($('story').children.length>200)$('story').firstChild.remove();$('story').scrollTop=Math.max(0,n.offsetTop-10);placeOracleButton()}
-async function api(path,body){const r=await fetch(path==='logout'?'/web-hq/api/logout':'/web-hq/api/studio/sundial/'+path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});const data=await r.json();if(!r.ok)throw Object.assign(new Error(data.error||'Connection failed'),{status:r.status});return data}
-function showLogin(){if(stream)stream.close();stream=null;$('login').hidden=false;$('world').hidden=true;$('logout').hidden=true;$('connection').textContent='Sign in to explore';state=null;currentRoom=null;welcomeText=null;questSignature=undefined;$('admin-link').hidden=true;$('class-link').hidden=true;$('account-name').hidden=true;seen.clear();$('story').replaceChildren()}
+async function api(path,body){const r=await fetch(path==='logout'?'/web-hq/api/logout':'/web-hq/api/studio/sundial/'+path+(classId?'?class='+encodeURIComponent(classId):''),{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});const data=await r.json();if(!r.ok)throw Object.assign(new Error(data.error||'Connection failed'),{status:r.status});return data}
+function showLogin(){if(stream)stream.close();stream=null;$('login').hidden=false;$('world').hidden=true;$('logout').hidden=true;$('connection').textContent='Sign in to explore';state=null;$('staff-world').hidden=true;currentRoom=null;welcomeText=null;questSignature=undefined;$('admin-link').hidden=true;$('class-link').hidden=true;$('account-name').hidden=true;seen.clear();$('story').replaceChildren()}
 function button(text,command,displayCommand){const b=node('button',text);b.type='button';b.onclick=()=>send(command,displayCommand);return b}
 function render(s,suppressArrival=false){state=s;$('login').hidden=true;$('world').hidden=false;$('logout').hidden=false;$('connection').textContent=(s.visitor?'Visiting '+s.world_name+' as ':'Connected as ')+(s.display_name||s.username||s.user);
  const r=s.room;const location=(s.world_id||'')+':'+r.id;const moved=currentRoom!==location;
@@ -80,7 +81,7 @@ function render(s,suppressArrival=false){state=s;$('login').hidden=true;$('world
      use.onclick=()=>prepareUse(object.name);
      actions.append(use);
    }
-   actions.append(button('Inspect','inspect '+object.id),button('Drop','drop '+object.id));
+   actions.append(button('Inspect','inspect '+object.id,'Inspect '+object.name),button('Drop','drop '+object.id,'Drop '+object.name));
    return row;
  }));
  $('inventory').scrollTop=inventoryScroll;
@@ -100,8 +101,8 @@ function render(s,suppressArrival=false){state=s;$('login').hidden=true;$('world
  $('publish-quest').hidden=r.owner!==s.user||!r.can_edit;
  if ($('map-dialog').open) renderMap();
  $('admin-link').hidden=!s.teacher;
- $('class-link').hidden=!s.roster_teacher;
- $('account-name').hidden=true;
+ $('class-link').hidden=true;
+ $('account-name').hidden=false;
  $('world-portals').hidden=true;
  $('visitor-status').textContent=s.visitor?'You are a visitor. Interactions here are temporary.':'Choose another class to visit.';
  $('portal-options').replaceChildren(...(s.portals||[]).filter(portal=>portal.id!==s.world_id).map(portal=>{
@@ -169,7 +170,7 @@ $('return-world').onclick=async()=>{
  }catch(error){entry(error.message,'error');connect();}
  finally{busy=false;$('return-world').disabled=false;}
 };
-$('command-form').onsubmit=e=>{e.preventDefault();send($('command').value.trim())};
+$('command-form').onsubmit=e=>{e.preventDefault();const command=$('command').value.trim();if(command)send(command)};
 $('help').onclick=()=>send('help');
 let privacyChoice=null;
 function requestPrivacy(target){
@@ -275,7 +276,7 @@ function renderMagic(magic, roomId, community) {
   roomQuests.hidden=!available.length;
   const offerings=available.map(q=>{
     const card=node('div',undefined,'quest');
-    card.append(node('strong',q.title));if(q.resident)card.append(node('small','From '+q.author));card.append(node('p',q.instructions));
+    card.append(node('strong',q.title,'quest-title'));if(q.resident)card.append(node('small','From '+q.author,'quest-giver'));card.append(node('p',q.instructions));
     if (q.reward||q.power) card.append(node('p','Reward — '+[q.reward,q.power].filter(Boolean).join(' and ')));
     card.append(button('Accept quest','accept quest '+q.id,'Accept quest: '+q.title));
     return card;
@@ -381,4 +382,43 @@ $('account-form').onsubmit=async event=>{
  event.preventDefault();
  try{await api('account/name',{display_name:$('new-display-name').value});$('account-dialog').close();render(await api('state'));}
  catch(error){$('account-error').textContent=error.message;}
+};
+
+async function loadStaffWorlds(){
+ const response=await fetch('/web-hq/api/me',{cache:'no-store'});
+ if(!response.ok)return;
+ const me=await response.json();
+ if(!['teacher','admin'].includes(me.user?.role)||!me.classes?.length)return;
+ const select=$('staff-world');
+ select.replaceChildren(...[...me.classes].sort((a,b)=>a.name.localeCompare(b.name)).map(c=>Object.assign(node('option',c.name),{value:c.id})));
+ if(classId)select.value=classId;
+ select.hidden=me.classes.length<2;
+ select.onchange=()=>location.assign('/sundial/?class='+encodeURIComponent(select.value));
+}
+void loadStaffWorlds().catch(console.warn);
+$('admin-link').onclick=async event=>{
+ event.preventDefault();
+ const dialog=$('world-admin'), content=$('world-admin-content');
+ async function refreshAdmin(){
+  const {rooms,quests}=await api('admin-rooms');
+  const actions=(room,action,target,label)=>{
+   const b=node('button',label);b.type='button';b.onclick=async()=>{
+    if(action.startsWith('delete')&&!confirm(label+'?'))return;
+    try{const result=await api('admin-change',{action,room,target});$('world-admin-status').textContent=result.text;render(await api('state'));await refreshAdmin();}
+    catch(error){$('world-admin-status').textContent=error.message;}
+   };return b;
+  };
+  content.replaceChildren(...rooms.map(room=>{
+   const section=node('details',undefined,'quest');section.append(node('summary',room.name));
+   const add=(action,label)=>{
+    const b=node('button',label);b.type='button';b.onclick=()=>{const name=prompt(label+' name');if(name?.trim())actions(room.id,action,name.trim(),label).click();};return b;
+   };
+   section.append(add('add_room','Add room'),add('add_object','Add object'));
+   if(room.can_delete)section.append(actions(room.id,'delete_room','','Delete room'));
+   for(const object of room.objects||[])section.append(actions(room.id,'delete_object',object.id,'Delete '+object.name));
+   return section;
+  }),...quests.map(quest=>actions('','delete_quest',quest.id,'Delete quest: '+quest.title)));
+ }
+ content.replaceChildren();$('world-admin-status').textContent='Loading world…';dialog.showModal();
+ try{await refreshAdmin();$('world-admin-status').textContent='';}catch(error){$('world-admin-status').textContent=error.message;}
 };

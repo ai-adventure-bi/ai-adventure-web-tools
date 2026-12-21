@@ -105,3 +105,5 @@ main.roster-page { display:block; width:min(1180px,calc(100% - 48px)); max-width
 #inventory .tile-actions button{width:100%;padding:3px 4px;margin:0;font-size:10px;line-height:1.4}
 #inventory .tile-actions small,#inventory .tile-actions .item-status{font-size:9px;align-self:flex-start}
 #inventory .empty{grid-column:1/-1}
+
+#room-quests .quest-title,#room-quests .quest-giver{display:block}#room-quests .quest-giver{margin-top:.3rem}#world-admin{max-height:80vh;width:min(720px,90vw);overflow:auto}#world-admin-content button{margin:.25rem}

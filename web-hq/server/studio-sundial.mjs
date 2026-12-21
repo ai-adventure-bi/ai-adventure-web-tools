@@ -1,18 +1,28 @@
 import {runSundialStory} from './studio-sundial-story.mjs';
 
-export const sundialRoute = path => /^\/api\/studio\/sundial\/(state|command)$/.exec(path);
+export const sundialRoute = path => /^\/api\/studio\/sundial\/(state|command|account-name|admin-rooms|admin-change)$/.exec(path);
 
 export async function studioSundial({req, match, env, user, db, json, fail, body, requireStudentCapability, heyotto, limit}){
   if(env.STUDIO_SUNDIAL_PREVIEW!=='1'||!env.STUDIO_SUNDIAL_ORIGIN||
      !/^[a-fA-F0-9]{64}$/.test(env.STUDIO_SUNDIAL_SECRET||''))fail(404,'Sundial preview is unavailable.');
   const action=match[1];
-  if(req.method!==(action==='state'?'GET':'POST'))fail(405,'Method not allowed.');
+  if(req.method!==(['state','admin-rooms'].includes(action)?'GET':'POST'))fail(405,'Method not allowed.');
   if(!user)fail(401,'Sign in to Web HQ.');
-  if(user.role!=='student')fail(403,'Use a Web HQ student account.');
-  await requireStudentCapability(db,user,'sundial','play',fail);
-  const classroom=await db.prepare('SELECT id,name FROM classes WHERE id=?').bind(user.class_id).first();
-  if(!classroom)fail(403,'A classroom is required.');
-  const payload={identity:{id:user.id,name:user.name,classId:classroom.id,className:classroom.name}};
+  const staff=['teacher','admin'].includes(user.role);
+  if(action.startsWith('admin-')&&!staff)fail(403,'Only staff can manage this world.');
+  const requested=new URL(req.url).searchParams.get('class');
+  if(!staff)await requireStudentCapability(db,user,'sundial','play',fail);
+  const classroom=staff
+    ? await db.prepare("SELECT c.id,c.name FROM classes c WHERE (?='admin' OR c.teacher=? OR EXISTS(SELECT 1 FROM class_teachers t WHERE t.class_id=c.id AND t.user_id=?)) AND (? IS NULL OR c.id=?) ORDER BY c.name,c.id LIMIT 1").bind(user.role,user.id,user.id,requested,requested).first()
+    : await db.prepare('SELECT id,name FROM classes WHERE id=?').bind(user.class_id).first();
+  if(!classroom)fail(403,'Choose a classroom you manage to open Sundial.');
+  const payload={identity:{id:user.id,name:user.name,classId:classroom.id,className:classroom.name,role:user.role}};
+  if(action==='account-name'){
+    const {display_name}=await body(req,1000);
+    if(typeof display_name!=='string'||!display_name.trim()||display_name.trim().length>80)fail(400,'Enter a display name of 1 to 80 characters.');
+    payload.display_name=display_name.trim();
+  }
+  if(action==='admin-change')payload.change=await body(req,3000);
   let story=false;
   if(action==='command'){
     const input=await body(req,16384);
