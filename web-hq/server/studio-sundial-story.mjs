@@ -29,7 +29,7 @@ export async function runSundialStory({origin, headers, payload, env, user, db, 
            !Array.isArray(coding.tools)||coding.tools.length!==1){
           throw new Error('Expected a Sundial coding tool request.');
         }
-        let reply=null;
+        let reply=null,providerError=null;
         try{
           await requireStudentCapability(db,user,'sundial','ai',fail);
           await limit(db,`ai:${user.id}`,20,3600000);
@@ -41,9 +41,13 @@ export async function runSundialStory({origin, headers, payload, env, user, db, 
           });
         }catch(error){
           if(!Number.isInteger(error.status))throw error;
+          const status=Number(/^HeyOtto returned (\d{3})/.exec(error.message)?.[1]||error.status);
+          providerError=status===429?'quota':status===504?'timeout':
+            [400,401,402,403,409].includes(status)?'account':
+            error.message.startsWith('HeyOtto did not return')?'reply':'unavailable';
         }
-        if(JSON.stringify(reply).length>200000)reply=null;
-        const ack=await request('story-reply',{token:event.token,reply},5000);
+        if(JSON.stringify(reply).length>200000){reply=null;providerError='reply';}
+        const ack=await request('story-reply',{token:event.token,reply,error:providerError},5000);
         if(!ack.ok)throw new Error('Sundial could not receive the story reply.');
       }
     }
