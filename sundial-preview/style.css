@@ -93,15 +93,15 @@ main.roster-page { display:block; width:min(1180px,calc(100% - 48px)); max-width
 .brand{display:inline-flex;align-items:center;gap:12px;line-height:1}.brand span{margin-left:0}#inventory .object{display:flex;align-items:center;flex-wrap:wrap;gap:7px 9px;padding:7px 0}#inventory .object strong{font-weight:400}#inventory .object small,#inventory .object .item-status{color:var(--muted);font-size:11px;border:1px solid var(--line);border-radius:4px;padding:1px 6px}
 
 #inventory{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:440px;overflow:auto;padding:8px;scrollbar-width:thin}
-#inventory .inventory-tile{display:block;position:relative;height:160px;margin:0;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--panel);min-width:0;color:var(--text);overflow:hidden}
+#inventory .inventory-tile{display:block;position:relative;aspect-ratio:1;min-height:0;margin:0;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--panel);min-width:0;color:var(--text);overflow:hidden}
 #inventory .tile-heading{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:10px 6px;margin:0;border:0;text-align:center;font-size:11px;line-height:1.35;overflow-wrap:anywhere}
 .inventory-tile svg{width:27px;height:27px;fill:none;stroke:var(--gold);stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;flex:none}
 #inventory .tile-actions{display:none}#inventory .tile-close{display:none}
 #inventory .inventory-tile.is-open{border-color:var(--gold)}
-#inventory .is-open .tile-heading{height:64px;justify-content:flex-start;align-items:flex-start;padding:8px 22px 5px 7px;text-align:left;overflow:auto}
+#inventory .is-open .tile-heading{height:26%;justify-content:flex-start;align-items:flex-start;padding:8px 22px 5px 7px;text-align:left;overflow:auto}
 #inventory .is-open .tile-heading svg{display:none}
 #inventory .is-open .tile-close{display:block;position:absolute;top:2px;right:2px;width:20px;height:22px;padding:0;margin:0;border:0;font-size:18px;line-height:1}
-#inventory .is-open .tile-actions{display:flex;flex-direction:column;align-items:stretch;gap:4px;height:94px;overflow:auto;padding:3px 6px 7px;scrollbar-width:thin}
+#inventory .is-open .tile-actions{display:flex;flex-direction:column;align-items:stretch;gap:4px;height:74%;overflow:auto;padding:3px 6px 7px;scrollbar-width:thin}
 #inventory .tile-actions button{width:100%;padding:3px 4px;margin:0;font-size:10px;line-height:1.4}
 #inventory .tile-actions small,#inventory .tile-actions .item-status{font-size:9px;align-self:flex-start}
 #inventory .empty{grid-column:1/-1}

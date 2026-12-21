@@ -24,7 +24,7 @@ function button(text,command,displayCommand){const b=node('button',text);b.type=
 function render(s,suppressArrival=false){state=s;
  for(const control of $('story').querySelectorAll('[data-quest-offer]')){
   const offer=s.community_quests?.find(q=>q.id===control.dataset.questOffer);
-  control.hidden=offer?.status!=='open'||!offer.can_accept;
+  control.hidden=control.dataset.claim==='true' ? offer?.status!=='active'||!offer.ready||!offer.can_claim : offer?.status!=='open'||!offer.can_accept;
  }
  $('login').hidden=true;$('world').hidden=false;$('logout').hidden=false;$('connection').textContent=(s.visitor?'Visiting '+s.world_name+' as ':'Connected as ')+(s.display_name||s.username||s.user);
  const r=s.room;const location=(s.world_id||'')+':'+r.id;const moved=currentRoom!==location;
@@ -83,7 +83,7 @@ function render(s,suppressArrival=false){state=s;
    }
    if (object.properties.use && !object.temporary && object.properties.device!=='teleporter') {
      const use=node('button','Use');
-     use.onclick=()=>prepareUse(object.name);
+     use.onclick=()=>send('use '+object.id,'Use '+object.name);
      actions.append(use);
    }
    actions.append(button('Inspect','inspect '+object.id,'Inspect '+object.name),button('Drop','drop '+object.id,'Drop '+object.name));
@@ -159,11 +159,16 @@ async function send(command,displayCommand=command,privacyConfirmed=false){if(bu
  // Preserve the request id on a network failure. Retrying cannot apply it twice.
  if(!pending||pending.command!==command){if(displayCommand!==null)ageStory();pending={id:crypto.randomUUID(),command};}
  try{const result=await api('command',pending);if(displayCommand!==null&&!result.blocked)entry('❯ '+displayCommand,'command');if(result.narrative_failure&&result.narrator_notice==='The story turn reached its HeyOtto request limit.')result.text='This story action needed too many steps. Try a smaller action.';if(result.narrative_failure&&result.narrator_notice==='The story turn ran out of time.')result.text='This story action took too long. Try a smaller action.';if(result.quest_notice)entry(result.quest_notice,'welcome');if(result.narrator_notice&&result.presentation!=='story'&&!result.narrative_failure)entry(result.narrator_notice,'welcome');const next=await api('state');if(result.presentation==='room'){render(next,true);entry(result.text,result.ok?'':'error')}else{const message=entry(result.text,result.ok?'':'error');render(next);
- const offer=result.ok&&next.community_quests?.find(q=>q.id===result.quest_offer&&q.status==='open'&&q.can_accept);
+ const claim=Boolean(result.quest_reward);
+ const offer=result.ok&&next.community_quests?.find(q=>claim
+  ? q.id===result.quest_reward&&q.status==='active'&&q.ready&&q.can_claim
+  : q.id===result.quest_offer&&q.status==='open'&&q.can_accept);
  if(message&&offer){
   const actions=node('div',undefined,'story-quest-actions');
   actions.dataset.questOffer=offer.id;
-  actions.append(button('Accept quest','accept quest '+offer.id,'Accept quest: '+offer.title));
+  actions.dataset.claim=String(claim);
+  const label=claim?'Claim reward':'Accept quest';
+  actions.append(button(label,(claim?'claim quest ':'accept quest ')+offer.id,label+': '+offer.title));
   message.append(actions);
  }}if(result.environment_notice)entry(result.environment_notice,'welcome');flushWelcome();pending=null;$('command').value='';}
  catch(e){entry(e.message+'. Retry the same command to safely check its result.','error');}
