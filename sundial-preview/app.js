@@ -6,7 +6,9 @@ function categorySymbol(category){
 }
 const $=id=>document.getElementById(id);
 const oracleButton=$('consult-oracle');
-const classId=new URLSearchParams(location.search).get('class');
+const pageParams=new URLSearchParams(location.search);
+let classId=pageParams.get('class');
+const adminPage=pageParams.get('admin')==='1';
 let state=null, stream=null, busy=false, pending=null, seen=new Set(), currentRoom=null, restoreId=null, deleteTarget=null, welcomeText=null;
 function closeInventoryTiles(){for(const tile of document.querySelectorAll('.inventory-tile.is-open')){tile.classList.remove('is-open');tile.querySelector('.tile-heading').setAttribute('aria-expanded','false');}}
 document.addEventListener('pointerdown',event=>{if(!event.target.closest('.inventory-tile'))closeInventoryTiles();});
@@ -209,7 +211,7 @@ $('privacy-confirm').onclick=()=>{
 $('delete-room').onclick=()=>{deleteTarget=state.room.id;$('delete-detail').textContent=state.room.name;$('delete-dialog').showModal()};
 $('cancel-delete').onclick=()=>$('delete-dialog').close();$('confirm-delete').onclick=()=>{$('delete-dialog').close();send('delete room '+deleteTarget,'delete room '+$('delete-detail').textContent)};
 $('confirm-void').onclick=()=>{$('delete-dialog').close();send('delete room '+deleteTarget+' leaving a void','delete room '+$('delete-detail').textContent+' leaving a void')};
-(async()=>{try{render(await api('state'));connect();if(!state.narrator.startsWith('Local')&&!state.narration_cached)send('look',null)}catch(error){showLogin();$('login-error').textContent=error.message;}})();
+if(!adminPage)(async()=>{try{render(await api('state'));connect();if(!state.narrator.startsWith('Local')&&!state.narration_cached)send('look',null)}catch(error){showLogin();$('login-error').textContent=error.message;}})();
 
 let newestFirst = false;
 let mapSignature = '';
@@ -401,41 +403,102 @@ $('account-form').onsubmit=async event=>{
  catch(error){$('account-error').textContent=error.message;}
 };
 
-async function loadStaffWorlds(){
- const response=await fetch('/web-hq/api/me',{cache:'no-store'});
- if(!response.ok)return;
- const me=await response.json();
- if(!['teacher','admin'].includes(me.user?.role)||!me.classes?.length)return;
- const select=$('staff-world');
- select.replaceChildren(...[...me.classes].sort((a,b)=>a.name.localeCompare(b.name)).map(c=>Object.assign(node('option',c.name),{value:c.id})));
- if(classId)select.value=classId;
- select.hidden=me.classes.length<2;
- select.onchange=()=>location.assign('/sundial/?class='+encodeURIComponent(select.value));
+function worldUrl(id,admin=false){
+ const params=new URLSearchParams();
+ if(id)params.set('class',id);
+ if(admin)params.set('admin','1');
+ return '/sundial/'+(params.size?'?'+params:'');
 }
-void loadStaffWorlds().catch(console.warn);
-$('admin-link').onclick=async event=>{
- event.preventDefault();
- const dialog=$('world-admin'), content=$('world-admin-content');
- async function refreshAdmin(){
-  const {rooms,quests}=await api('admin-rooms');
+async function studioRequest(path,body){
+ const response=await fetch('/web-hq/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
+ const result=await response.json();
+ if(!response.ok)throw Error(result.error||'Studio could not complete the request.');
+ return result;
+}
+async function loadStaffWorlds(){
+ const me=await studioRequest('me');
+ if(!['teacher','admin'].includes(me.user?.role))throw Error('Sign in with a Studio teacher or admin account.');
+ const select=$('staff-world');
+ const classes=[...me.classes].sort((a,b)=>a.name.localeCompare(b.name));
+ if(!classId)classId=classes[0]?.id||null;
+ select.replaceChildren(...classes.map(c=>Object.assign(node('option',c.name),{value:c.id})));
+ if(classId)select.value=classId;
+ select.hidden=classes.length<2;
+ select.onchange=()=>location.assign(worldUrl(select.value,adminPage));
+ return me;
+}
+$('admin-link').onclick=event=>{event.preventDefault();location.assign(worldUrl($('staff-world').value||classId,true));};
+if(adminPage)void openWorldAdmin();
+else void loadStaffWorlds().catch(()=>{});
+
+async function openWorldAdmin(){
+ const page=$('world-admin'), status=$('world-admin-status'), content=$('world-admin-content');
+ page.hidden=false;document.title='Sundial administration';
+ try{
+  const me=await loadStaffWorlds();
+  $('connection').textContent='Connected as '+me.user.name;
+  $('back-to-world').href=worldUrl(classId);
+  $('manage-students').href='/?'+new URLSearchParams({settings:'classes',...(classId?{class:classId}:{})});
+  $('create-world').hidden=me.user.role!=='admin';
+  $('create-world').onsubmit=async event=>{
+   event.preventDefault();
+   const form=event.currentTarget, submit=form.querySelector('button');
+   if(!form.elements.name.value.trim())return;
+   submit.disabled=true;
+   try{
+    const created=await studioRequest('classes',{name:form.elements.name.value.trim(),teacherIds:[me.user.id]});
+    location.assign(worldUrl(created.id,true));
+   }catch(error){status.textContent=error.message;submit.disabled=false;}
+  };
+  if(!classId){status.textContent='Choose or create a classroom to manage its world.';return;}
+  const {users}=await studioRequest('classes/'+encodeURIComponent(classId)+'/roster');
+  $('world-roster').replaceChildren(...users.map(user=>node('li',user.name+(user.disabled?' (archived)':''))));
+  if(!users.length)$('world-roster').append(node('li','No pupils in this classroom yet.'));
   const actions=(room,action,target,label)=>{
    const b=node('button',label);b.type='button';b.onclick=async()=>{
     if(action.startsWith('delete')&&!confirm(label+'?'))return;
-    try{const result=await api('admin-change',{action,room,target});$('world-admin-status').textContent=result.text;render(await api('state'));await refreshAdmin();}
-    catch(error){$('world-admin-status').textContent=error.message;}
+    b.disabled=true;
+    try{const result=await api('admin-change',{action,room,target});status.textContent=result.text;await refreshWorld();}
+    catch(error){status.textContent=error.message;b.disabled=false;}
    };return b;
   };
-  content.replaceChildren(...rooms.map(room=>{
-   const section=node('details',undefined,'quest');section.append(node('summary',room.name));
-   const add=(action,label)=>{
-    const b=node('button',label);b.type='button';b.onclick=()=>{const name=prompt(label+' name');if(name?.trim())actions(room.id,action,name.trim(),label).click();};return b;
-   };
-   section.append(add('add_room','Add room'),add('add_object','Add object'));
-   if(room.can_delete)section.append(actions(room.id,'delete_room','','Delete room'));
-   for(const object of room.objects||[])section.append(actions(room.id,'delete_object',object.id,'Delete '+object.name));
-   return section;
-  }),...quests.map(quest=>actions('','delete_quest',quest.id,'Delete quest: '+quest.title)));
- }
- content.replaceChildren();$('world-admin-status').textContent='Loading world…';dialog.showModal();
- try{await refreshAdmin();$('world-admin-status').textContent='';}catch(error){$('world-admin-status').textContent=error.message;}
-};
+  async function refreshWorld(){
+   const {rooms,quests}=await api('admin-rooms');
+   const open=new Set([...content.querySelectorAll('details[open]')].map(element=>element.dataset.room));
+   content.replaceChildren(...rooms.map(room=>{
+    const section=node('details',undefined,'quest');section.dataset.room=room.id;section.open=open.has(room.id);
+    section.append(node('summary',room.name));
+    const add=(action,label)=>{
+     const b=node('button',label);b.type='button';b.onclick=()=>{const name=prompt(label+' name');if(name?.trim())actions(room.id,action,name.trim(),label).click();};return b;
+    };
+    section.append(add('add_room','Add room'),add('add_object','Add object'));
+    if(room.can_delete)section.append(actions(room.id,'delete_room','','Delete room'));
+    for(const object of room.objects||[])section.append(actions(room.id,'delete_object',object.id,'Delete '+object.name));
+    return section;
+   }),...quests.map(quest=>actions('','delete_quest',quest.id,'Delete quest: '+quest.title)));
+  }
+  const history=$('world-history');
+  history.ontoggle=async()=>{
+   if(!history.open)return;
+   const list=$('world-history-list');list.replaceChildren(node('li','Loading history…'));
+   try{
+    const {history:entries}=await api('admin-change',{action:'world_history'});
+    list.replaceChildren(...entries.map(entry=>{
+     const row=node('li',entry.command+' · '+entry.actor+' · '+new Date(entry.at*1000).toLocaleString());
+     const restore=node('button','Restore this version');restore.type='button';
+     restore.onclick=async()=>{
+      if(!confirm('Restore this earlier world version? Changes made since then will be rolled back.'))return;
+      restore.disabled=true;
+      try{
+       const result=await api('admin-change',{action:'restore_world',history_id:entry.id,request_id:crypto.randomUUID()});
+       status.textContent=result.text;history.open=false;await refreshWorld();
+      }catch(error){status.textContent=error.message;restore.disabled=false;}
+     };
+     row.append(restore);return row;
+    }));
+    if(!entries.length)list.append(node('li','No saved changes yet.'));
+   }catch(error){list.replaceChildren(node('li',error.message));}
+  };
+  await refreshWorld();status.textContent='';
+ }catch(error){status.textContent=error.message;}
+}
