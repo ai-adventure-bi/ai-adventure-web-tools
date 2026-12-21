@@ -17,11 +17,16 @@ function ageStory() {
   for (const item of $('story').children) item.classList.add('past');
 }
 function placeOracleButton(){const b=oracleButton;b.hidden=state?.room.id!=='oracle-peak'||(state?.player_position?.altitude||'ground')!=='ground';if(!b.hidden){const entries=$('story').querySelectorAll('.entry:not(.command)');const last=entries[entries.length-1];if(last)last.append(b);}}
-function entry(text,cls=''){if($('story').lastChild?.textContent===text)return;const n=node('div',text,'entry '+cls);$('story').append(n);while($('story').children.length>200)$('story').firstChild.remove();$('story').scrollTop=Math.max(0,n.offsetTop-10);placeOracleButton()}
+function entry(text,cls=''){if($('story').lastChild?.textContent===text)return;const n=node('div',text,'entry '+cls);$('story').append(n);while($('story').children.length>200)$('story').firstChild.remove();$('story').scrollTop=Math.max(0,n.offsetTop-10);placeOracleButton();return n}
 async function api(path,body){const r=await fetch(path==='logout'?'/web-hq/api/logout':'/web-hq/api/studio/sundial/'+path+(classId?'?class='+encodeURIComponent(classId):''),{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});const data=await r.json();if(!r.ok)throw Object.assign(new Error(data.error||'Connection failed'),{status:r.status});return data}
 function showLogin(){if(stream)stream.close();stream=null;$('login').hidden=false;$('world').hidden=true;$('logout').hidden=true;$('connection').textContent='Sign in to explore';state=null;$('staff-world').hidden=true;currentRoom=null;welcomeText=null;questSignature=undefined;$('admin-link').hidden=true;$('class-link').hidden=true;$('account-name').hidden=true;seen.clear();$('story').replaceChildren()}
 function button(text,command,displayCommand){const b=node('button',text);b.type='button';b.onclick=()=>send(command,displayCommand);return b}
-function render(s,suppressArrival=false){state=s;$('login').hidden=true;$('world').hidden=false;$('logout').hidden=false;$('connection').textContent=(s.visitor?'Visiting '+s.world_name+' as ':'Connected as ')+(s.display_name||s.username||s.user);
+function render(s,suppressArrival=false){state=s;
+ for(const control of $('story').querySelectorAll('[data-quest-offer]')){
+  const offer=s.community_quests?.find(q=>q.id===control.dataset.questOffer);
+  control.hidden=offer?.status!=='open'||!offer.can_accept;
+ }
+ $('login').hidden=true;$('world').hidden=false;$('logout').hidden=false;$('connection').textContent=(s.visitor?'Visiting '+s.world_name+' as ':'Connected as ')+(s.display_name||s.username||s.user);
  const r=s.room;const location=(s.world_id||'')+':'+r.id;const moved=currentRoom!==location;
  const notice = s.arrival_notice;
  if (notice && !seen.has(notice.id)) {
@@ -153,7 +158,14 @@ function connect(){
 async function send(command,displayCommand=command,privacyConfirmed=false){if(busy)return;if(!privacyConfirmed&&/^privacy (commons|private)$/i.test(command.trim())){requestPrivacy(command.trim().split(/\s+/)[1].toLowerCase());return;}busy=true;commandSequence++;$('command').disabled=true;$('command-form').querySelector('button').disabled=true;$('pending').textContent='Processing…';
  // Preserve the request id on a network failure. Retrying cannot apply it twice.
  if(!pending||pending.command!==command){if(displayCommand!==null)ageStory();pending={id:crypto.randomUUID(),command};}
- try{const result=await api('command',pending);if(displayCommand!==null&&!result.blocked)entry('❯ '+displayCommand,'command');if(result.narrative_failure&&result.narrator_notice==='The story turn reached its HeyOtto request limit.')result.text='This story action needed too many steps. Try a smaller action.';if(result.narrative_failure&&result.narrator_notice==='The story turn ran out of time.')result.text='This story action took too long. Try a smaller action.';if(result.quest_notice)entry(result.quest_notice,'welcome');if(result.narrator_notice&&result.presentation!=='story'&&!result.narrative_failure)entry(result.narrator_notice,'welcome');const next=await api('state');if(result.presentation==='room'){render(next,true);entry(result.text,result.ok?'':'error')}else{entry(result.text,result.ok?'':'error');render(next)}if(result.environment_notice)entry(result.environment_notice,'welcome');flushWelcome();pending=null;$('command').value='';}
+ try{const result=await api('command',pending);if(displayCommand!==null&&!result.blocked)entry('❯ '+displayCommand,'command');if(result.narrative_failure&&result.narrator_notice==='The story turn reached its HeyOtto request limit.')result.text='This story action needed too many steps. Try a smaller action.';if(result.narrative_failure&&result.narrator_notice==='The story turn ran out of time.')result.text='This story action took too long. Try a smaller action.';if(result.quest_notice)entry(result.quest_notice,'welcome');if(result.narrator_notice&&result.presentation!=='story'&&!result.narrative_failure)entry(result.narrator_notice,'welcome');const next=await api('state');if(result.presentation==='room'){render(next,true);entry(result.text,result.ok?'':'error')}else{const message=entry(result.text,result.ok?'':'error');render(next);
+ const offer=result.ok&&next.community_quests?.find(q=>q.id===result.quest_offer&&q.status==='open'&&q.can_accept);
+ if(message&&offer){
+  const actions=node('div',undefined,'story-quest-actions');
+  actions.dataset.questOffer=offer.id;
+  actions.append(button('Accept quest','accept quest '+offer.id,'Accept quest: '+offer.title));
+  message.append(actions);
+ }}if(result.environment_notice)entry(result.environment_notice,'welcome');flushWelcome();pending=null;$('command').value='';}
  catch(e){entry(e.message+'. Retry the same command to safely check its result.','error');}
  finally{busy=false;$('pending').textContent='';$('command').disabled=false;$('command-form').querySelector('button').disabled=false;$('command').focus()}}
 $('login-form').onsubmit=async e=>{e.preventDefault();$('login-error').textContent='';try{const signedIn=await api('login',{user:$('username').value,password:$('password').value});$('password').value='';if(signedIn.redirect){location.href=signedIn.redirect;return;}render(await api('state'));connect();if(!state.narrator.startsWith('Local')&&!state.narration_cached)send('look',null)}catch(e){$('login-error').textContent=e.message}};

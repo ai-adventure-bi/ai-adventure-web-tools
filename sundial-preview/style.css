@@ -107,3 +107,5 @@ main.roster-page { display:block; width:min(1180px,calc(100% - 48px)); max-width
 #inventory .empty{grid-column:1/-1}
 
 #room-quests .quest-title,#room-quests .quest-giver{display:block}#room-quests .quest-giver{margin-top:.3rem}#world-admin{max-height:80vh;width:min(720px,90vw);overflow:auto}#world-admin-content button{margin:.25rem}
+
+.story-quest-actions{margin-top:.65rem}
