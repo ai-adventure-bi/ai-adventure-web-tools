@@ -399,7 +399,7 @@ $('account-name').onclick=()=>{$('new-display-name').value=state.display_name||s
 $('cancel-account').onclick=()=>$('account-dialog').close();
 $('account-form').onsubmit=async event=>{
  event.preventDefault();
- try{await api('account/name',{display_name:$('new-display-name').value});$('account-dialog').close();render(await api('state'));}
+ try{await api('account-name',{display_name:$('new-display-name').value});$('account-dialog').close();render(await api('state'));}
  catch(error){$('account-error').textContent=error.message;}
 };
 
