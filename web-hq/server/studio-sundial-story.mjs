@@ -1,4 +1,4 @@
-export async function runSundialStory({origin, headers, payload, env, user, db, fail, limit, heyotto, requireStudentCapability}){
+export async function runSundialStory({origin, headers, payload, env, user, db, fail, heyotto, requireStudentCapability}){
   const request=(path,data,timeout)=>fetch(new URL('/studio/'+path,origin),{
     method:'POST',headers,body:JSON.stringify(data),redirect:'error',signal:AbortSignal.timeout(timeout)
   });
@@ -32,7 +32,6 @@ export async function runSundialStory({origin, headers, payload, env, user, db, 
         let reply=null,providerError=null;
         try{
           await requireStudentCapability(db,user,'sundial','ai',fail);
-          await limit(db,`ai:${user.id}`,20,3600000);
           const providerRequest={model:'heyotto-code',stream:false,messages:coding.messages,
             tools:coding.tools,tool_choice:coding.tool_choice};
           if(env.HEYOTTO_APP_ID)providerRequest.app_id=env.HEYOTTO_APP_ID;

@@ -2,7 +2,7 @@ import {runSundialStory} from './studio-sundial-story.mjs';
 
 export const sundialRoute = path => /^\/api\/studio\/sundial\/(state|command|account-name|admin-rooms|admin-change)$/.exec(path);
 
-export async function studioSundial({req, match, env, user, db, json, fail, body, requireStudentCapability, heyotto, limit}){
+export async function studioSundial({req, match, env, user, db, json, fail, body, requireStudentCapability, heyotto}){
   if(env.STUDIO_SUNDIAL_PREVIEW!=='1'||!env.STUDIO_SUNDIAL_ORIGIN||
      !/^[a-fA-F0-9]{64}$/.test(env.STUDIO_SUNDIAL_SECRET||''))fail(404,'Sundial preview is unavailable.');
   const action=match[1];
@@ -42,7 +42,7 @@ export async function studioSundial({req, match, env, user, db, json, fail, body
     if(origin.protocol!=='https:'||origin.href!==origin.origin+'/')throw new Error();
     const headers={Authorization:'Bearer '+env.STUDIO_SUNDIAL_SECRET,'Content-Type':'application/json'};
     if(story){
-      const turn=await runSundialStory({origin,headers,payload,env,user,db,fail,limit,heyotto,requireStudentCapability});
+      const turn=await runSundialStory({origin,headers,payload,env,user,db,fail,heyotto,requireStudentCapability});
       return json(turn.result,turn.status);
     }
     response=await fetch(new URL('/studio/'+action,origin),{
