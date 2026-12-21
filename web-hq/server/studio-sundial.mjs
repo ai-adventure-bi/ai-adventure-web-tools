@@ -22,7 +22,16 @@ export async function studioSundial({req, match, env, user, db, json, fail, body
     if(typeof display_name!=='string'||!display_name.trim()||display_name.trim().length>80)fail(400,'Enter a display name of 1 to 80 characters.');
     payload.display_name=display_name.trim();
   }
-  if(action==='admin-change')payload.change=await body(req,3000);
+  if(action==='admin-change'){
+    payload.change=await body(req,3000);
+    if(payload.change?.action==='teleport_student'){
+      const id=payload.change.studentId;
+      if(typeof id!=='string')fail(400,'Choose a student.');
+      const student=await db.prepare("SELECT id,name FROM users WHERE id=? AND class_id=? AND role='student' AND disabled=0").bind(id,classroom.id).first();
+      if(!student)fail(404,'Choose an active student in this classroom.');
+      payload.student={id:student.id,name:student.name,role:'student',classId:classroom.id,className:classroom.name};
+    }
+  }
   let story=false;
   if(action==='command'){
     const input=await body(req,16384);

@@ -454,6 +454,20 @@ async function openWorldAdmin(){
   const {users}=await studioRequest('classes/'+encodeURIComponent(classId)+'/roster');
   $('world-roster').replaceChildren(...users.map(user=>node('li',user.name+(user.disabled?' (archived)':''))));
   if(!users.length)$('world-roster').append(node('li','No pupils in this classroom yet.'));
+  const teleport=$('teleport-student');
+  const students=users.filter(user=>!user.disabled);
+  teleport.hidden=!students.length;
+  teleport.elements.student.replaceChildren(...students.map(user=>Object.assign(node('option',user.name),{value:user.id})));
+  teleport.onsubmit=async event=>{
+   event.preventDefault();
+   const submit=teleport.querySelector('button');
+   submit.disabled=true;
+   try{
+    const result=await api('admin-change',{action:'teleport_student',studentId:teleport.elements.student.value,room:teleport.elements.room.value});
+    status.textContent=result.text;
+   }catch(error){status.textContent=error.message;}
+   finally{submit.disabled=false;}
+  };
   const actions=(room,action,target,label)=>{
    const b=node('button',label);b.type='button';b.onclick=async()=>{
     if(action.startsWith('delete')&&!confirm(label+'?'))return;
@@ -464,6 +478,9 @@ async function openWorldAdmin(){
   };
   async function refreshWorld(){
    const {rooms,quests}=await api('admin-rooms');
+   const destination=teleport.elements.room, current=destination.value;
+   destination.replaceChildren(...rooms.map(room=>Object.assign(node('option',room.name),{value:room.id})));
+   if(rooms.some(room=>room.id===current))destination.value=current;
    const open=new Set([...content.querySelectorAll('details[open]')].map(element=>element.dataset.room));
    content.replaceChildren(...rooms.map(room=>{
     const section=node('details',undefined,'quest');section.dataset.room=room.id;section.open=open.has(room.id);

@@ -19,7 +19,7 @@
 <dialog id="account-dialog"><form id="account-form"><h2>My display name</h2><p>This is the name other players see. Your login username stays the same; ask your teacher to change it.</p><label>Display name <input id="new-display-name" maxlength="80" autocomplete="nickname" required></label><p id="account-error" role="status"></p><button>Save</button><button id="cancel-account" type="button">Cancel</button></form></dialog><main id="world-admin" hidden>
 <div class="world-admin-heading"><h1>Sundial administration</h1><a id="back-to-world" href="/sundial/">Back to world</a></div>
 <p id="world-admin-status" role="status">Loading classroom…</p>
-<section><h2>Classroom</h2><p><a id="manage-students" href="/?settings=classes">Manage students and classroom settings</a></p><ul id="world-roster"></ul>
+<section><h2>Classroom</h2><p><a id="manage-students" href="/?settings=classes">Manage students and classroom settings</a></p><ul id="world-roster"></ul><form id="teleport-student" hidden><h3>Teleport a student</h3><div class="admin-teleport-fields"><label>Student<select name="student" required></select></label><label>Destination<select name="room" required></select></label><button>Teleport student</button></div></form>
 <form id="create-world" hidden><label>New classroom and world <input name="name" maxlength="80" required></label><button>Create world</button></form></section>
 <section><h2>Rooms and quests</h2><div id="world-admin-content"></div></section>
 <details id="world-history"><summary>World history</summary><ul id="world-history-list"></ul></details>
