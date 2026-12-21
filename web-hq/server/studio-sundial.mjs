@@ -13,7 +13,7 @@ export async function studioSundial({req, match, env, user, db, json, fail, body
   const requested=new URL(req.url).searchParams.get('class');
   if(!staff)await requireStudentCapability(db,user,'sundial','play',fail);
   const classroom=staff
-    ? await db.prepare("SELECT c.id,c.name FROM classes c WHERE (?='admin' OR c.teacher=? OR EXISTS(SELECT 1 FROM class_teachers t WHERE t.class_id=c.id AND t.user_id=?)) AND (? IS NULL OR c.id=?) ORDER BY c.name,c.id LIMIT 1").bind(user.role,user.id,user.id,requested,requested).first()
+    ? await db.prepare("SELECT c.id,c.name FROM classes c WHERE (?='admin' OR c.teacher=? OR EXISTS(SELECT 1 FROM class_teachers t WHERE t.class_id=c.id AND t.user_id=?)) AND c.id=COALESCE(?,c.id) ORDER BY c.name,c.id LIMIT 1").bind(user.role,user.id,user.id,requested).first()
     : await db.prepare('SELECT id,name FROM classes WHERE id=?').bind(user.class_id).first();
   if(!classroom)fail(403,'Choose a classroom you manage to open Sundial.');
   const payload={identity:{id:user.id,name:user.name,classId:classroom.id,className:classroom.name,role:user.role}};
