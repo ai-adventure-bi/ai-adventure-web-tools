@@ -470,14 +470,14 @@ async function openWorldAdmin(){
   };
   const actions=(room,action,target,label)=>{
    const b=node('button',label);b.type='button';b.onclick=async()=>{
-    if(action.startsWith('delete')&&!confirm(label+'?'))return;
+    if((action.startsWith('delete')||action==='archive_starting_room')&&!confirm(label+'?'))return;
     b.disabled=true;
     try{const result=await api('admin-change',{action,room,target});status.textContent=result.text;await refreshWorld();}
     catch(error){status.textContent=error.message;b.disabled=false;}
    };return b;
   };
   async function refreshWorld(){
-   const {rooms,quests}=await api('admin-rooms');
+   const {rooms,quests,archived_rooms=[]}=await api('admin-rooms');
    const destination=teleport.elements.room, current=destination.value;
    destination.replaceChildren(...rooms.map(room=>Object.assign(node('option',room.name),{value:room.id})));
    if(rooms.some(room=>room.id===current))destination.value=current;
@@ -490,9 +490,11 @@ async function openWorldAdmin(){
     };
     section.append(add('add_room','Add room'),add('add_object','Add object'));
     if(room.can_delete)section.append(actions(room.id,'delete_room','','Delete room'));
+    if(me.user.role==='admin'&&room.roster_home)section.append(actions(room.id,'archive_starting_room','','Archive starting room'));
     for(const object of room.objects||[])section.append(actions(room.id,'delete_object',object.id,'Delete '+object.name));
     return section;
-   }),...quests.map(quest=>actions('','delete_quest',quest.id,'Delete quest: '+quest.title)));
+   }),...quests.map(quest=>actions('','delete_quest',quest.id,'Delete quest: '+quest.title)),
+   ...(me.user.role==='admin'?archived_rooms.map(room=>actions(room.id,'restore_starting_room','','Restore room: '+room.name)):[]));
   }
   const history=$('world-history');
   history.ontoggle=async()=>{

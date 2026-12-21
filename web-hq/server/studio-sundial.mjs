@@ -17,6 +17,8 @@ export async function studioSundial({req, match, env, user, db, json, fail, body
     : await db.prepare('SELECT id,name FROM classes WHERE id=?').bind(user.class_id).first();
   if(!classroom)fail(403,'Choose a classroom you manage to open Sundial.');
   const payload={identity:{id:user.id,name:user.name,classId:classroom.id,className:classroom.name,role:user.role}};
+  const roster=await db.prepare("SELECT id FROM users WHERE class_id=? AND role='student' AND disabled=0").bind(classroom.id).all();
+  payload.active_students=roster.results.map(student=>student.id);
   if(action==='account-name'){
     const {display_name}=await body(req,1000);
     if(typeof display_name!=='string'||!display_name.trim()||display_name.trim().length>80)fail(400,'Enter a display name of 1 to 80 characters.');
@@ -24,6 +26,8 @@ export async function studioSundial({req, match, env, user, db, json, fail, body
   }
   if(action==='admin-change'){
     payload.change=await body(req,3000);
+    if(['archive_starting_room','restore_starting_room'].includes(payload.change?.action)&&user.role!=='admin')
+      fail(403,'Only Studio admins can archive or restore starting rooms.');
     if(payload.change?.action==='teleport_student'){
       const id=payload.change.studentId;
       if(typeof id!=='string')fail(400,'Choose a student.');
