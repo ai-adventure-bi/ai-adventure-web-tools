@@ -226,9 +226,9 @@ function atlasStartingRoom(room){
 }
 
 const atlasPalette=[
-  '#ff827a','#ffc366','#e5e66a','#a7dd68','#5fd1a0',
+  '#ff827a','#75bddd','#d4ec91','#a7dd68','#5fd1a0',
   '#53ded9','#6bc9ff','#829fff','#a482f1','#e197fa',
-  '#fb8dc0','#dfa287','#a7b8ce','#94aa6d','#ff9c4d',
+  '#fb8dc0','#9d77ba','#a7b8ce','#94aa6d','#cf647f',
   '#bfaafa','#71a88e','#dc7a9e'
 ];
 
@@ -246,7 +246,7 @@ function atlasOwnerColours(rooms,worldId){
     const hash=atlasHash((worldId||'sundial')+':'+room.owner);
     let index=hash%atlasPalette.length;
     if(used.size===atlasPalette.length){
-      colours.set(room.owner,'hsl('+hash%360+' 64% 66%)');
+      colours.set(room.owner,'hsl('+(85+hash%245)+' 64% 66%)');
       continue;
     }
     while(used.has(index))index=(index+1)%atlasPalette.length;
