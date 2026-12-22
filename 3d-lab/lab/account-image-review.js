@@ -40,6 +40,15 @@ export async function mountAccountImageReview({openGenerated}={}) {
   const balance = creditPanel.querySelector('[data-credit-balance]');
   const roster=creditPanel.querySelector('[data-credit-roster]');
   const teacherButton=document.getElementById('teacherReview');
+  const progressButton=document.getElementById('myLabImages');
+  const previewDialog=document.createElement('dialog');
+  previewDialog.className='lab-review-preview';
+  previewDialog.setAttribute('aria-label','Submitted image preview');
+  const fullImage=document.createElement('img');
+  const closePreview=document.createElement('button');
+  closePreview.type='button';closePreview.textContent='Close preview';
+  closePreview.onclick=()=>previewDialog.close();
+  previewDialog.append(closePreview,fullImage);document.body.append(previewDialog);
   let generationEnabled=false;
   let student = false;
   let busy = false;
@@ -144,7 +153,15 @@ export async function mountAccountImageReview({openGenerated}={}) {
     const info=document.createElement('div');info.className='studio-approval-info';
     const approvalActions=document.createElement('div');approvalActions.className='studio-approval-actions';
     state.className='studio-job-state';info.append(heading,state);
-    row.className='studio-approval-row';row.append(picture,info,approvalActions);
+    const enlarge=document.createElement('button');
+    enlarge.type='button';enlarge.className='lab-review-enlarge';
+    enlarge.setAttribute('aria-label','Enlarge '+image.title);
+    enlarge.append(picture);
+    enlarge.onclick=()=>{
+      fullImage.alt=image.title;fullImage.src=picture.src;
+      previewDialog.showModal();
+    };
+    row.className='studio-approval-row';row.append(enlarge,info,approvalActions);
     if (!student && image.status === 'pending') {
       for (const [decision,label] of [['approved','Approve'],['rejected','Reject']]) {
         const button = document.createElement('button');
@@ -166,7 +183,6 @@ export async function mountAccountImageReview({openGenerated}={}) {
   }
 
   async function load(offset=0) {
-    if (!offset) list.replaceChildren();
     more.hidden = true;
     nextOffset = null;
     if (!student && !classPicker.value) {
@@ -176,6 +192,7 @@ export async function mountAccountImageReview({openGenerated}={}) {
     const query = parameters();
     query.set('offset',offset);
     const page = await jsonRequest(endpoint+'?'+query);
+    if (!offset) list.replaceChildren();
     const existing = new Set(Array.from(list.children,row=>row.dataset.id));
     for (const image of page.images) {
       if (existing.has(image.id)) continue;
@@ -216,6 +233,11 @@ export async function mountAccountImageReview({openGenerated}={}) {
     });
   };
   const refreshPanel = async () => { await load(); await loadCredits(); };
+  progressButton.onclick=()=>{
+    panel.hidden=false;panel.open=true;
+    panel.scrollIntoView({block:'nearest'});
+    void run(refreshPanel);
+  };
   classPicker.onchange = () => run(refreshPanel);
   panel.querySelector('[data-refresh-images]').onclick = () => run(refreshPanel);
   more.onclick = () => run(() => load(nextOffset));
@@ -286,6 +308,7 @@ export async function mountAccountImageReview({openGenerated}={}) {
       generationEnabled=mode.generationEnabled;
       creditPanel.hidden=!generationEnabled;
       form.hidden=staff;
+      progressButton.hidden=!student;
       classPicker.closest('label').hidden=student;
 
       if (staff) {

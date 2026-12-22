@@ -76,7 +76,7 @@ function project(){return {...app.serialize(),metadata:{projectCode:code,origina
 function activity(state,title,detail=''){const box=$('saveActivity');box.hidden=false;box.dataset.state=state;$('saveActivityTitle').textContent=title;$('saveActivityDetail').textContent=detail;}
 function syncSaveButtons(workshop){$('restoreApproved').hidden=true;if(localModel)$('submissionState').textContent='This model stays on this device. Download an edited STL or save an editable project to keep your changes.';for(const field of document.querySelectorAll('.projectCode'))field.disabled=saveBusy;$('startAgain').disabled=saveBusy||imageBusy||modelImportBusy;$('teacherToggle').disabled=saveBusy||imageBusy||modelImportBusy;}
 async function persist(submit=false){
- studentOnly();if(localModel){const user=await requireStudioLogin();if(!user)return;if(user.role!=='student')throw Error('Use a student account to save and queue classroom models.');const panel=$('accountProjects');panel.hidden=false;panel.open=true;panel.scrollIntoView({block:'center'});return;}if(saveBusy)return;if(!code)throw Error('Enter your project code first.');if(!app.objects.length)throw Error('Create or open a sculpture first.');
+ studentOnly();if(localModel){const user=await requireStudioLogin();if(!user)return;const panel=$('accountProjects');panel.hidden=false;panel.open=true;panel.scrollIntoView({block:'center'});return;}if(saveBusy)return;if(!code)throw Error('Enter your project code first.');if(!app.objects.length)throw Error('Create or open a sculpture first.');
  if(submit&&!app.reviewConnections())throw Error('Floating parts found. Attach or remove them before sending to print.');
  saveBusy=true;clearTimeout(pollTimer);$('saveActivity').dataset.operation=submit?'send':'save';activity('busy',submit?'Saving & sending your model…':'Saving your project…','Please keep this tab open. Your previous saved version is kept until this finishes.');syncSaveButtons(app);
  let revision=app.revision;try{await new Promise(resolve=>setTimeout(resolve,0));revision=app.revision;const reuseSaved=submit&&revision===savedRevision&&!!loadedVersion,payload=reuseSaved?undefined:await packed(new Blob([JSON.stringify(project())]));$('saveActivityDetail').textContent=submit?'Uploading your edits and preparing the print file…':'Uploading your edits…';const result=await api(submit?'submit':'save',{baseVersion:loadedVersion||undefined,packed:payload});savedRevision=revision;loadedVersion=result.version||loadedVersion;lastState={...lastState,submitted:submit,printed:false,version:loadedVersion,editsApproved:false};
@@ -98,20 +98,30 @@ function resetImageConversation(){imageHistory=[];imageConversationId=undefined;
 $('newImageConversation').onclick=()=>{if(imageBusy)return;resetImageConversation();$('imageComposer').hidden=false;$('prompt').focus();};
 $('editImage').onclick=()=>{if(imageBusy||!imageHistory.length)return;$('imageComposer').hidden=false;$('prompt').placeholder='For example: make the wings smaller, keeping everything else the same';$('prompt').focus();};
 $('imageFile').onchange=async()=>{try{const file=$('imageFile').files[0];if(!file)return;if(file.size>3e6)throw Error('Choose an image smaller than 3 MB.');resetImageConversation();chosenImage=file;chosenImageUrl='';imagePreviewReady=true;$('imagePreview').onload=null;$('imagePreview').onerror=null;setImageSource(URL.createObjectURL(file));$('imageComposer').hidden=true;$('generatedImages').replaceChildren();$('generatedImages').hidden=true;$('imageGenerationActivity').hidden=true;syncImageControls();say('Image chosen. Send it to your teacher for approval when ready.');}catch(e){say(e.message,true);}};
+let imageSubmission;
 button('toGenerate',async()=>{
  studentOnly();
- if(!imagePreviewReady||(!chosenImage&&!chosenImageUrl))throw Error('Choose an image first.');
+ if(imageBusy||!imagePreviewReady||(!chosenImage&&!chosenImageUrl))return;
  const actor=await requireStudioLogin();if(!actor)return;
- const title=window.prompt('Name this image','My 3D Lab image')?.trim().slice(0,60);
- if(!title)return;
+ const source=chosenImageUrl||chosenImage;
+ if(imageSubmission?.source!==source||imageSubmission.actor!==actor.id){
+  const title=window.prompt('Name this image','My 3D Lab image')?.trim().slice(0,60);
+  if(!title)return;
+  imageSubmission={source,actor:actor.id,title,id:crypto.randomUUID()};
+ }
  imageBusy=true;syncImageControls();
+ $('toGenerate').textContent='Sending for review…';
  try{
-  const image=chosenImageUrl?{generatedUrl:chosenImageUrl}:{dataUrl:'data:'+chosenImage.type+';base64,'+await base64(chosenImage)};
-  await accountRequest('images',{id:crypto.randomUUID(),title,...image});
+  if(!imageSubmission.sent){
+   const image=chosenImageUrl?{generatedUrl:chosenImageUrl}:{dataUrl:'data:'+chosenImage.type+';base64,'+await base64(chosenImage)};
+   await accountRequest('images',{id:imageSubmission.id,title:imageSubmission.title,...image});
+   imageSubmission.sent=true;
+  }
   $('startAgain').click();
-  const panel=$('accountImageReview');panel.open=true;
-  panel.querySelector('[data-refresh-images]').click();
-  $('startError').textContent='Image sent for teacher review.';
+  const receipt=$('labImageReceipt');
+  receipt.textContent='Image submitted for teacher review. Check its status below.';
+  receipt.hidden=false;
+  $('myLabImages').click();
  }finally{imageBusy=false;syncImageControls();}
 });
 button('frame',()=>app.fit());button('undo',()=>app.undo());button('redo',()=>app.redo());

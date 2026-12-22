@@ -1,3 +1,4 @@
+import {studioSaveClass} from './studio-save-class.mjs';
 import {requireStudentCapability} from './studio-policy.mjs';
 
 const uuid = '[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}';
@@ -11,12 +12,12 @@ export async function studioLab({req,url,match,env,user,db,json,fail,body,limit}
     return json({enabled:true,signedIn:Boolean(user),student:user?.role === 'student',generationEnabled:Boolean(env.labTripo)});
   }
   if (!user) fail(401,'Sign in to Web HQ to use Workshop account saves.');
-  if (user.role !== 'student') fail(403,'Use a student account to save Workshop models.');
-  await requireStudentCapability(db,user,'lab3d',req.method === 'POST' ? 'save' : 'open',fail);
+  if (user.role==='student') await requireStudentCapability(db,user,'lab3d',req.method === 'POST' ? 'save' : 'open',fail);
+  const classId=await studioSaveClass(db,user,req.method==='POST',fail);
   const query = (sql,...values) => db.prepare(sql).bind(...values);
   if (req.method === 'GET' && id) {
     const project = await query('SELECT packed FROM lab_account_projects WHERE owner_id=? AND class_id=? AND id=?',
-      user.id,user.class_id,id).first();
+      user.id,classId,id).first();
     if (!project) fail(404,'Saved Workshop model not found.');
     return new Response(Buffer.from(project.packed,'base64'),{headers:{
       'content-type':'application/octet-stream','cache-control':'no-store','x-content-type-options':'nosniff'
@@ -26,7 +27,7 @@ export async function studioLab({req,url,match,env,user,db,json,fail,body,limit}
     const offset = Number(url.searchParams.get('offset') ?? 0);
     if (!Number.isSafeInteger(offset) || offset < 0) fail(400,'Choose a valid page.');
     const {results} = await query(`SELECT id,title,queued_at,printed_at FROM lab_account_projects
-      WHERE owner_id=? AND class_id=? ORDER BY created DESC,id DESC LIMIT 21 OFFSET ?`,user.id,user.class_id,offset).all();
+      WHERE owner_id=? AND class_id=? ORDER BY created DESC,id DESC LIMIT 21 OFFSET ?`,user.id,classId,offset).all();
     return json({projects:results.slice(0,20),nextOffset:results.length > 20 ? offset+20 : null});
   }
   if (req.method !== 'POST' || id) fail(405,'Method not allowed.');
@@ -43,14 +44,14 @@ export async function studioLab({req,url,match,env,user,db,json,fail,body,limit}
   try { env.validateLabProject(input.packed); }
   catch (error) { fail(400,error.message); }
   if(input.replace===true){
-    const updated=await query('UPDATE lab_account_projects SET title=?,packed=? WHERE owner_id=? AND class_id=? AND id=? AND queued_at IS NULL AND printed_at IS NULL',title,input.packed,user.id,user.class_id,input.id).run();
+    const updated=await query('UPDATE lab_account_projects SET title=?,packed=? WHERE owner_id=? AND class_id=? AND id=? AND queued_at IS NULL AND printed_at IS NULL',title,input.packed,user.id,classId,input.id).run();
     if(!updated.meta.changes)fail(409,'Open the latest saved model before editing this print submission.');
     return json({id:input.id,title});
   }
   await query(`INSERT INTO lab_account_projects(owner_id,id,class_id,title,packed,created)
-    VALUES(?,?,?,?,?,?) ON CONFLICT(owner_id,id) DO NOTHING`,user.id,input.id,user.class_id,title,input.packed,Date.now()).run();
+    VALUES(?,?,?,?,?,?) ON CONFLICT(owner_id,id) DO NOTHING`,user.id,input.id,classId,title,input.packed,Date.now()).run();
   const saved = await query('SELECT id,title,packed FROM lab_account_projects WHERE owner_id=? AND class_id=? AND id=?',
-    user.id,user.class_id,input.id).first();
+    user.id,classId,input.id).first();
   if (!saved || saved.title !== title || saved.packed !== input.packed) fail(409,'That save already belongs to another model.');
   return json({id:saved.id,title:saved.title},201);
 }

@@ -148,7 +148,7 @@ export function mountSavedProjects({panel,label,list,load,preview,open,read,save
   const {requireStudioLogin}=await import('/studio-login.js');
   const user=await requireStudioLogin();
   if(!user)return false;
-  if(user.role!=='student')throw Error('Use a student account to save and print classroom work.');
+  if(!['student','teacher','admin'].includes(user.role))throw Error('Sign in with a Studio account to save your work.');
   return true;
  }
  saveButton.onclick=async()=>{

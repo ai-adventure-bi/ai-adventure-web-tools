@@ -61,7 +61,8 @@ export async function mountAccountProjects({read,opened,beforeOpen,saved}){
    const mode=await (await request('?status=1')).json();
    if(!mode.enabled)return;
    const staff=mode.signedIn&&!mode.student;
-   start.hidden=panel.hidden=printButton.hidden=staff;
+   start.hidden=panel.hidden=false;
+   printButton.hidden=staff;
    document.getElementById('teacherToggle').hidden=!staff;
   }catch{document.getElementById('teacherToggle').hidden=true;}
  }

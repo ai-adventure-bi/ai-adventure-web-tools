@@ -34,8 +34,8 @@ export async function mountAccountSaves({readDesign,openDesign,exportPrintJob,pr
    for(const item of document.querySelectorAll('[data-legacy-topbot-save]'))item.classList.add('hidden');
    const legacy=document.getElementById('openPrintRoom');
    if(legacy)legacy.hidden=true;
-   savePanel.hidden=mode.staff;
-   panel.hidden=printButton.hidden=mode.staff;
+   savePanel.hidden=panel.hidden=false;
+   printButton.hidden=mode.staff;
    openRoom.hidden=!mode.staff;
    const summary=savePanel.querySelector('summary');
    summary.querySelector('strong').textContent='My spinning tops';

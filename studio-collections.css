@@ -39,3 +39,13 @@
 .studio-window .studio-staff-panel [data-credit-roster] li{margin:0}
 
 .studio-staff-panel [hidden]{display:none!important}
+
+#topbotSendPrint{display:block;width:100%;min-height:48px;background:#185d42;color:white;border:1px solid #185d42;font-weight:750}
+#topbotSendPrint:hover{background:#104a34;color:white}
+#topbotSendPrint[hidden]{display:none}
+#labImageReceipt{color:#185d42;background:#e5f5eb;border:1px solid #89c4a5;border-radius:8px;padding:.65rem .85rem}
+.lab-review-enlarge{padding:0;line-height:0;max-width:116px;overflow:hidden}
+.studio-approval-row .lab-review-enlarge img{display:block;width:100%;height:auto;max-height:112px;object-fit:contain}
+.lab-review-preview{max-width:94vw;max-height:94vh;border:1px solid #aab8ae;border-radius:12px}
+.lab-review-preview img{display:block;max-width:min(850px,85vw);max-height:76vh;margin-top:.75rem;object-fit:contain}
+.lab-review-preview::backdrop{background:#10251dcc}
