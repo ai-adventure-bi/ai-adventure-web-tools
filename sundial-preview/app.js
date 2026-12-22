@@ -238,6 +238,19 @@ function atlasHash(text){
   return hash>>>0;
 }
 
+function atlasColourCoordinates(hex){
+  const [r,g,b]=[1,3,5].map(start=>{
+    const channel=parseInt(hex.slice(start,start+2),16)/255;
+    return channel<=.04045?channel/12.92:((channel+.055)/1.055)**2.4;
+  });
+  const l=Math.cbrt(.412221*r+.536333*g+.051446*b);
+  const m=Math.cbrt(.211903*r+.680700*g+.107397*b);
+  const s=Math.cbrt(.088302*r+.281719*g+.629979*b);
+  return [.210454*l+.793618*m-.004072*s,1.977998*l-2.428592*m+.450594*s,
+    .025904*l+.782772*m-.808676*s];
+}
+const atlasPaletteCoordinates=atlasPalette.map(atlasColourCoordinates);
+
 function atlasOwnerColours(rooms,worldId){
   const colours=new Map(), used=new Set();
   // Use roster order from the saved world, so appending a home preserves earlier assignments.
@@ -249,7 +262,20 @@ function atlasOwnerColours(rooms,worldId){
       colours.set(room.owner,'hsl('+(85+hash%245)+' 64% 66%)');
       continue;
     }
-    while(used.has(index))index=(index+1)%atlasPalette.length;
+    if(used.size){
+      let bestDistance=-1;
+      for(let offset=0;offset<atlasPalette.length;offset++){
+        const candidate=(hash+offset)%atlasPalette.length;
+        if(used.has(candidate))continue;
+        const coordinates=atlasPaletteCoordinates[candidate];
+        let nearest=Infinity;
+        for(const taken of used){
+          const other=atlasPaletteCoordinates[taken];
+          nearest=Math.min(nearest,Math.hypot(...coordinates.map((value,i)=>value-other[i])));
+        }
+        if(nearest>bestDistance){index=candidate;bestDistance=nearest;}
+      }
+    }
     used.add(index);
     colours.set(room.owner,atlasPalette[index]);
   }
