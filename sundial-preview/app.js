@@ -225,6 +225,37 @@ function atlasStartingRoom(room){
   return room.id.endsWith('-home') && room.id===room.owner+'-home';
 }
 
+const atlasPalette=[
+  '#ff827a','#ffc366','#e5e66a','#a7dd68','#5fd1a0',
+  '#53ded9','#6bc9ff','#829fff','#a482f1','#e197fa',
+  '#fb8dc0','#dfa287','#a7b8ce','#94aa6d','#ff9c4d',
+  '#bfaafa','#71a88e','#dc7a9e'
+];
+
+function atlasHash(text){
+  let hash=2166136261;
+  for(const char of text)hash=Math.imul(hash^char.codePointAt(0),16777619);
+  return hash>>>0;
+}
+
+function atlasOwnerColours(rooms,worldId){
+  const colours=new Map(), used=new Set();
+  // Use roster order from the saved world, so appending a home preserves earlier assignments.
+  for(const room of rooms){
+    if(!atlasStartingRoom(room)||room.owner==='teacher')continue;
+    const hash=atlasHash((worldId||'sundial')+':'+room.owner);
+    let index=hash%atlasPalette.length;
+    if(used.size===atlasPalette.length){
+      colours.set(room.owner,'hsl('+hash%360+' 64% 66%)');
+      continue;
+    }
+    while(used.has(index))index=(index+1)%atlasPalette.length;
+    used.add(index);
+    colours.set(room.owner,atlasPalette[index]);
+  }
+  return colours;
+}
+
 function atlasLayout(rooms){
   const adjacency=new Map(rooms.map(room=>[room.id,new Set()]));
   for(const room of rooms)for(const {id} of room.exits){
@@ -343,6 +374,12 @@ function renderAtlasDetails(rooms,occupants,available){
   const room=rooms.get(atlasRoom);
   if(!room){details.replaceChildren(node('p','Choose a room to see who is there.'));return;}
   details.replaceChildren(node('h3',room.name),node('small',room.id===state.room.id?'You are here':room.status));
+  if(room.show_creator||atlasStartingRoom(room)){
+    const creator=node('p','Created by '+atlasPlayerName(room.owner),'atlas-creator');
+    const colour=atlasOwnerColours(state.directory,state.world_id).get(room.owner);
+    if(colour)creator.style.setProperty('--atlas-owner',colour);
+    details.append(creator);
+  }
   const players=occupants.get(room.id)||[];
   if(players.length){
     const list=node('ul');
@@ -394,7 +431,9 @@ function renderMap(){
     if(!occupants.has(player.room))occupants.set(player.room,[]);
     occupants.get(player.room).push(player);
   }
-  const signature=JSON.stringify(rooms.map(room=>[room.id,room.name,room.exits.map(exit=>exit.id)]));
+  const colours=atlasOwnerColours(state.directory,state.world_id);
+  const roomColour=room=>(room.status==='private'||room.status==='commons')?colours.get(room.owner):undefined;
+  const signature=JSON.stringify(rooms.map(room=>[room.id,room.name,roomColour(room),room.exits.map(exit=>exit.id)]));
   if(atlasLayoutSignature!==signature){
     atlasLayoutSignature=signature;
     atlasPresenceSignature='';
@@ -408,12 +447,31 @@ function renderMap(){
     svg.setAttribute('width',width);
     svg.setAttribute('height',height);
     svg.setAttribute('aria-hidden','true');
+    const gradients=document.createElementNS(svgNS,'defs');
+    svg.append(gradients);
     atlasEdges=[];
     for(const [id,neighbors] of adjacency)for(const target of neighbors){
       if(id>=target)continue;
       const from=positions.get(id),to=positions.get(target);
       const line=document.createElementNS(svgNS,'line');
       for(const [key,value] of Object.entries({x1:from.x,y1:from.y,x2:to.x,y2:to.y}))line.setAttribute(key,value);
+      const fromColour=roomColour(byId.get(id)), toColour=roomColour(byId.get(target));
+      if(fromColour&&toColour&&fromColour!==toColour){
+        const gradient=document.createElementNS(svgNS,'linearGradient');
+        gradient.id='atlas-route-colour-'+atlasEdges.length;
+        gradient.setAttribute('gradientUnits','userSpaceOnUse');
+        for(const [key,value] of Object.entries({x1:from.x,y1:from.y,x2:to.x,y2:to.y}))gradient.setAttribute(key,value);
+        for(const [offset,colour] of [['0%',fromColour],['100%',toColour]]){
+          const stop=document.createElementNS(svgNS,'stop');
+          stop.setAttribute('offset',offset);
+          stop.setAttribute('stop-color',colour);
+          gradient.append(stop);
+        }
+        gradients.append(gradient);
+        line.style.stroke='url(#'+gradient.id+')';
+      }else if(fromColour||toColour){
+        line.style.stroke=fromColour||toColour;
+      }
       svg.append(line);atlasEdges.push({id,target,line});
     }
     atlasButtons=new Map();
@@ -422,6 +480,11 @@ function renderMap(){
       card.type='button';
       card.classList.toggle('atlas-hall',room.id==='hall');
       card.classList.toggle('atlas-home',atlasStartingRoom(room));
+      const colour=roomColour(room);
+      if(colour){
+        card.classList.add('atlas-owned');
+        card.style.setProperty('--atlas-owner',colour);
+      }
       const point=positions.get(room.id);
       card.style.left=point.x-86+'px';
       card.style.top=point.y-26+'px';

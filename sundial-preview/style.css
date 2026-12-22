@@ -142,3 +142,17 @@ main.roster-page { display:block; width:min(1180px,calc(100% - 48px)); max-width
 .atlas-room[aria-pressed=true]{outline:2px solid var(--gold);outline-offset:2px}
 .atlas-links .is-highlighted{stroke:var(--gold);stroke-width:3}
 .atlas-jump{padding:.1rem .2rem;text-align:left;border-color:transparent;color:var(--green)}
+
+.atlas-room.atlas-owned{
+ background:color-mix(in srgb,var(--atlas-owner) 13%,var(--bg));
+ border-color:color-mix(in srgb,var(--atlas-owner) 54%,var(--line));
+ box-shadow:inset 3px 0 var(--atlas-owner);
+}
+.atlas-room.atlas-owned.atlas-home{
+ background:color-mix(in srgb,var(--atlas-owner) 33%,var(--bg));
+ border-color:var(--atlas-owner);
+ font-weight:700;
+}
+.atlas-creator{border-inline-start:3px solid var(--atlas-owner,var(--line));padding-inline-start:.5rem}
+.atlas-room>span:first-child{flex:1;min-width:0;text-align:center}
+.atlas-room .atlas-count{margin-inline-start:auto}
