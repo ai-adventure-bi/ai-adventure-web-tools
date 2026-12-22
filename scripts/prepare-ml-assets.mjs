@@ -1,6 +1,6 @@
 import * as tf from '@tensorflow/tfjs';
 import {mkdir,writeFile,readFile} from 'node:fs/promises';
-const root=new URL('../_site/machine-learning/vendor/',import.meta.url);
+const root=new URL('../_site/teach-a-machine/vendor/',import.meta.url);
 const assets={
  image:'https://storage.googleapis.com/teachable-machine-models/mobilenet_v2_weights_tf_dim_ordering_tf_kernels_1.00_224_no_top/model.json',
  sound:'https://storage.googleapis.com/tfjs-models/tfjs/speech-commands/v0.5/browser_fft/18w/model.json'

@@ -3,7 +3,7 @@ const tools=[
  ['topbot','TopBot','Design a spinning top.','#00aaff','/topbot/',true,'🌀','Spinning tops'],
  ['lab3d','3D Lab','Build and edit 3D models.','#ffad68','/3d-lab/',true,'🧊','3D models'],
  ['sundial','Sundial','Explore and build a shared world.','#194636','/sundial/',false,'☀'],
- ['ml','Teach-A-Machine','Train an image or sound model.','#f6cfe5','/machine-learning/',true,'🧠','ML models'],
+ ['ml','Teach-A-Machine','Train an image or sound model.','#f6cfe5','/teach-a-machine/',true,'🧠','ML models'],
  ['quake','Quake Quest','Investigate real earthquakes.','#ff7770','/quake-quest/',true,'🌍']
 ];
 const el=id=>document.getElementById(id);

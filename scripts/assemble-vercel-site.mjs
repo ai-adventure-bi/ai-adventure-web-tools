@@ -34,7 +34,7 @@ await cp(new URL('../3d-lab/dist/',import.meta.url),new URL('../_site/3d-lab/',i
 if(process.env.WEB_HQ_SUNDIAL_ORIGIN)
   await cp(new URL('../sundial-preview/',import.meta.url),new URL('../_site/sundial/',import.meta.url),{recursive:true});
 if(process.env.WEB_HQ_ML_PREVIEW==='1'){
-  await cp(new URL('../ml-preview/',import.meta.url),new URL('../_site/machine-learning/',import.meta.url),{recursive:true});
+  await cp(new URL('../ml-preview/',import.meta.url),new URL('../_site/teach-a-machine/',import.meta.url),{recursive:true});
   await (await import('./prepare-ml-assets.mjs')).prepareMlAssets();
 }
 await writeFile(new URL('../_site/.nojekyll',import.meta.url),'');

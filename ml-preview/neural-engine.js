@@ -4,7 +4,7 @@ let runtime, imageBase, soundBase;
 const isTensorFlow=value=>typeof value?.setBackend==='function'&&typeof value?.loadLayersModel==='function';
 async function tfReady(){
  if(!runtime)runtime=(async()=>{
-  const runtimeUrl='/machine-learning/vendor/tf-runtime.mjs';
+  const runtimeUrl='/teach-a-machine/vendor/tf-runtime.mjs';
   const tf=await import(runtimeUrl).catch(()=>{throw Error('Neural engine could not be loaded. Reload the page.');});
   if(!isTensorFlow(tf))throw Error('TensorFlow.js did not initialise. Reload the page and try again.');
   try{await tf.setBackend('webgl');await tf.ready();const test=tf.tidy(()=>tf.tensor1d([1,2]).square().sum());try{await test.data();}finally{test.dispose();}}
@@ -15,7 +15,7 @@ async function tfReady(){
 }
 async function loadImage(){
  const tf=await tfReady();
- const base=await tf.loadLayersModel('/machine-learning/vendor/image/model.json');
+ const base=await tf.loadLayersModel('/teach-a-machine/vendor/image/model.json');
  const layer=base.getLayer('out_relu');
  const pool=tf.layers.globalAveragePooling2d({}).apply(layer.output);
  const network=tf.model({inputs:base.inputs,outputs:pool});network.trainable=false;
@@ -24,7 +24,7 @@ async function loadImage(){
 }
 async function loadSound(){
  const tf=await tfReady();
- const base=await tf.loadLayersModel('/machine-learning/vendor/sound/model.json');
+ const base=await tf.loadLayersModel('/teach-a-machine/vendor/sound/model.json');
  const dense=base.layers.slice(0,-1).reverse().find(layer=>layer.getClassName()==='Dense');
  if(!dense)throw Error('Unexpected Speech Commands model.');
  const network=tf.model({inputs:base.inputs,outputs:dense.output});network.trainable=false;

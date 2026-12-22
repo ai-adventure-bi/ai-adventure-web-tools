@@ -54,6 +54,13 @@
       ]
     }
   ],
+  "redirects": [
+    {
+      "source": "/machine-learning/:path*",
+      "destination": "/teach-a-machine/:path*",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/web-hq",
