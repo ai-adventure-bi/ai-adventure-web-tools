@@ -38,3 +38,16 @@ input:not([type=checkbox]),select{min-height:44px;background:#fff;color:var(--in
 .library-class-browser p:empty{display:none}
 
 .mic-startup{display:flex;align-items:center;gap:12px;margin:10px 0;padding:12px;border:1px solid #79aac4;border-radius:10px;background:#dceff9;color:#183e54}.mic-spinner{width:20px;height:20px;border:2px solid #8cb9d0;border-top-color:#174e6c;border-radius:50%;animation:mic-spin .8s linear infinite}@keyframes mic-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.mic-spinner{animation:none}}
+
+/* Each open image class keeps its samples in a two-row filmstrip. */
+.class .image-samples{
+ grid-template-columns:none;
+ grid-template-rows:repeat(2,68px);
+ grid-auto-flow:column;
+ grid-auto-columns:68px;
+ max-height:none;
+ max-width:100%;
+ overflow-x:auto;
+ overflow-y:hidden;
+ padding-bottom:5px;
+}

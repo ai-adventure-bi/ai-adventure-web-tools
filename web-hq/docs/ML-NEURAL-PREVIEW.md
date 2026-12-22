@@ -1,4 +1,4 @@
-# Neural Machine Learning Studio preview
+# Neural Teach-A-Machine preview
 
 The existing visual library now uses version 4 groups. Existing version 3 data remains readable by the API. Old image groups may be converted using their compressed previews and resaved; old sound statistics cannot recreate the required spectrograms, so students need new recordings. No SQL migration is required because the existing scoped dataset JSON row stores versioned metadata.
 

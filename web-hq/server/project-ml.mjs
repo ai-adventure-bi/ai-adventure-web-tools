@@ -2,7 +2,7 @@ import {attachedModel} from '../src/ml-contract.mjs';
 import {requireStudentCapability} from './studio-policy.mjs';
 import {trainingIssue} from '../../ml-preview/training-rules.js';
 export async function projectModel({req,url,env,user,db,p,source,action,fail,json}){
- if(env.STUDIO_ML_PREVIEW!=='1')fail(404,'Machine Learning Studio integration is unavailable.');
+ if(env.STUDIO_ML_PREVIEW!=='1')fail(404,'Teach-A-Machine integration is unavailable.');
  if(req.method!=='GET')fail(405,'Method not allowed.');
  const student=user.role==='student';
  if(student)await requireStudentCapability(db,user,'ml',url.searchParams.get('microphone')==='1'?'microphone':'preview',fail);
@@ -17,7 +17,7 @@ export async function projectModel({req,url,env,user,db,p,source,action,fail,jso
  const row=await query('SELECT id,title,mode,dataset FROM ml_datasets WHERE id=? AND '+scope,id,p.class_id,p.owner).first();
  if(!row)fail(404,'The attached model was deleted or is no longer shared.');
  const d=JSON.parse(row.dataset);
- if(d.version!==4||!d.trained||!d.neural||trainingIssue(row.mode,d.classes))fail(409,'Retrain this model in Machine Learning Studio before using it.');
+ if(d.version!==4||!d.trained||!d.neural||trainingIssue(row.mode,d.classes))fail(409,'Retrain this model in Teach-A-Machine before using it.');
  if(url.searchParams.get('microphone')==='1'&&row.mode!=='sound')fail(400,'This is not a sound model.');
  if(url.searchParams.get('check')==='1')return json({ok:true,id:row.id});
  // The parent receives only trained weights + labels, never samples or previews.

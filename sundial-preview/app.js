@@ -213,39 +213,229 @@ $('cancel-delete').onclick=()=>$('delete-dialog').close();$('confirm-delete').on
 $('confirm-void').onclick=()=>{$('delete-dialog').close();send('delete room '+deleteTarget+' leaving a void','delete room '+$('delete-detail').textContent+' leaving a void')};
 if(!adminPage)(async()=>{try{render(await api('state'));connect();if(!state.narrator.startsWith('Local')&&!state.narration_cached)send('look',null)}catch(error){showLogin();$('login-error').textContent=error.message;}})();
 
-let newestFirst = false;
-let mapSignature = '';
-function renderMap() {
-  const signature = JSON.stringify([newestFirst, state.teacher, state.directory]);
-  if (signature === mapSignature) return;
-  mapSignature = signature;
-  const expanded = new Set(Array.from($('directory').querySelectorAll('details[open]'), item => item.dataset.room));
-  const rooms = [...state.directory].sort((a,b) => newestFirst ? b.created_at-a.created_at : a.created_at-b.created_at);
-  $('directory').replaceChildren(...rooms.map(room => {
-    const item = node('details', undefined, 'map-room');
-    item.dataset.room = room.id;
-    item.open = expanded.has(room.id);
-    item.append(node('summary', room.name), node('small', (room.show_creator?(state.display_names?.[room.owner]||room.owner)+' · ':'')+room.status+
-      (room.created_at ? ' · '+new Date(room.created_at*1000).toLocaleDateString() : '')));
-    const exits = node('ul');
-    for (const exit of room.exits) exits.append(node('li', exit.name));
-    if (!room.exits.length) exits.append(node('li', 'No connected rooms'));
-    item.append(node('p','Connected rooms','section-label'),exits);
-    if(state.teacher){const teleport=node('button','Teleport here');teleport.type='button';teleport.onclick=()=>{$('map-dialog').close();send('staff teleport to '+room.id,'Teleport to '+room.name);};item.append(teleport);}
+const atlasViewport=$('map-viewport');
+const atlasGraph=$('map-graph');
+const atlasCanvas=$('map-canvas');
+const svgNS='http://www.w3.org/2000/svg';
+const atlasPitch={x:216,y:108};
+let atlasScale=1, atlasSize={width:0,height:0}, atlasRoom=null;
+let atlasPositions=new Map(), atlasButtons=new Map(), atlasLayoutSignature='', atlasPresenceSignature='';
 
-    if(room.geography){const origin=state.directory.find(r=>r.id===room.geography.seen_from);item.append(node('small',(room.unexplored?'Seen ':'Seen about '+room.geography.distance_km+' km ')+room.geography.bearing+' of '+(origin?.name||'the original viewpoint')));}
-    if(room.water_routes?.length){item.append(node('p','Known water routes','section-label'));const water=node('ul');for(const route of room.water_routes)water.append(node('li',route.name+(route.bearing?' · '+route.bearing:'')));item.append(water);}
-    if(room.air_routes?.length){item.append(node('p','Known flight routes','section-label'));const routes=node('ul');for(const route of room.air_routes)routes.append(node('li',route.name+(route.distance_km&&!route.unexplored?' · about '+route.distance_km+' km':'')));item.append(routes);}
-    return item;
-  }));
+function atlasLayout(rooms){
+  const adjacency=new Map(rooms.map(room=>[room.id,new Set()]));
+  for(const room of rooms){
+    for(const exit of room.exits){
+      if(exit.id===room.id||!adjacency.has(exit.id))continue;
+      adjacency.get(room.id).add(exit.id);
+      adjacency.get(exit.id).add(room.id);
+    }
+  }
+  const visited=new Set(), rows=[];
+  for(const root of rooms){
+    if(visited.has(root.id))continue;
+    visited.add(root.id);
+    let level=[root.id];
+    while(level.length){
+      rows.push(level);
+      const next=[];
+      for(const id of level)for(const neighbor of adjacency.get(id)){
+        if(visited.has(neighbor))continue;
+        visited.add(neighbor);
+        next.push(neighbor);
+      }
+      level=next;
+    }
+  }
+  const columns=rows.reduce((max,row)=>Math.max(max,row.length),1);
+  const positions=new Map();
+  rows.forEach((row,y)=>row.forEach((id,x)=>positions.set(id,{
+    x:atlasPitch.x*(x+(columns-row.length)/2+.5),y:atlasPitch.y*(y+.5)
+  })));
+  return {positions,adjacency,width:columns*atlasPitch.x,height:Math.max(1,rows.length)*atlasPitch.y};
 }
-$('map-open').onclick=()=>{$('map-dialog').showModal();renderMap();};
-$('map-close').onclick=()=>$('map-dialog').close();
-$('map-sort').onclick=()=>{
-  newestFirst=!newestFirst;
-  $('map-sort').textContent=newestFirst?'↓ Newest first':'↑ Oldest first';
+
+function sizeAtlas(){
+  atlasCanvas.style.width=atlasSize.width*atlasScale+'px';
+  atlasCanvas.style.height=atlasSize.height*atlasScale+'px';
+  atlasGraph.style.transform='scale('+atlasScale+')';
+}
+function zoomAtlas(factor,x=atlasViewport.clientWidth/2,y=atlasViewport.clientHeight/2){
+  const previous=atlasScale;
+  const left=(atlasViewport.scrollLeft+x)/previous,top=(atlasViewport.scrollTop+y)/previous;
+  atlasScale=Math.max(.25,Math.min(2.5,previous*factor));
+  sizeAtlas();
+  atlasViewport.scrollTo(left*atlasScale-x,top*atlasScale-y);
+}
+function centerAtlas(){
+  const point=atlasPositions.get(state?.room.id);
+  if(point)atlasViewport.scrollTo(point.x*atlasScale-atlasViewport.clientWidth/2,
+    point.y*atlasScale-atlasViewport.clientHeight/2);
+}
+
+function atlasPlayerName(id){
+  if(id===state.user)return state.display_name||state.display_names?.[id]||id;
+  return state.display_names?.[id]||state.player_names?.[id]||(/^p[a-f0-9]{20}$/.test(id)?'Player':id);
+}
+function renderAtlasDetails(rooms,occupants,available){
+  const details=$('map-room-details');
+  const room=rooms.get(atlasRoom);
+  if(!room){details.replaceChildren(node('p','Choose a room to see who is there.'));return;}
+  details.replaceChildren(node('h3',room.name),node('small',room.id===state.room.id?'You are here':room.status));
+  const players=occupants.get(room.id)||[];
+  if(players.length){
+    const list=node('ul');
+    for(const player of players)list.append(node('li',atlasPlayerName(player.id)));
+    details.append(list);
+  }else details.append(node('p',available?'No players here.':'Room presence is unavailable.'));
+  if(room.exits.length){
+    const exits=node('p','Connected rooms');
+    const list=node('ul');
+    for(const exit of room.exits)list.append(node('li',exit.name));
+    details.append(exits,list);
+  }
+  if(room.geography){
+    const source=rooms.get(room.geography.seen_from)?.name||'the original viewpoint';
+    const distance=room.unexplored?'':'about '+room.geography.distance_km+' km ';
+    details.append(node('p','Seen '+distance+room.geography.bearing+' of '+source));
+  }
+  for(const [label,routes] of [['Known water routes',room.water_routes],['Known flight routes',room.air_routes]]){
+    if(!routes?.length)continue;
+    const list=node('ul');
+    for(const route of routes){
+      const detail=route.bearing||(route.distance_km&&!route.unexplored?'about '+route.distance_km+' km':'');
+      list.append(node('li',route.name+(detail?' · '+detail:'')));
+    }
+    details.append(node('p',label),list);
+  }
+  if(state.teacher){
+    const teleport=node('button','Teleport here');
+    teleport.type='button';
+    teleport.onclick=()=>{$('map-dialog').close();send('staff teleport to '+room.id,'Teleport to '+room.name);};
+    details.append(teleport);
+  }
+}
+
+function renderMap(){
+  if(!state)return;
+  const rooms=[...state.directory].sort((a,b)=>(a.id==='hall'?-1:b.id==='hall'?1:0)||a.created_at-b.created_at||a.id.localeCompare(b.id));
+  const byId=new Map(rooms.map(room=>[room.id,room]));
+  const available=Array.isArray(state.atlas_players);
+  const online=(state.atlas_players||[]).slice().sort((a,b)=>atlasPlayerName(a.id).localeCompare(atlasPlayerName(b.id)));
+  const occupants=new Map();
+  for(const player of online){
+    if(!occupants.has(player.room))occupants.set(player.room,[]);
+    occupants.get(player.room).push(player);
+  }
+  const signature=JSON.stringify(rooms.map(room=>[room.id,room.name,room.exits.map(exit=>exit.id)]));
+  if(atlasLayoutSignature!==signature){
+    atlasLayoutSignature=signature;
+    atlasPresenceSignature='';
+    const {positions,adjacency,width,height}=atlasLayout(rooms);
+    atlasPositions=positions;
+    atlasSize={width,height};
+    atlasGraph.style.width=width+'px';
+    atlasGraph.style.height=height+'px';
+    const svg=document.createElementNS(svgNS,'svg');
+    svg.classList.add('atlas-links');
+    svg.setAttribute('width',width);
+    svg.setAttribute('height',height);
+    svg.setAttribute('aria-hidden','true');
+    for(const [id,neighbors] of adjacency)for(const target of neighbors){
+      if(id>=target)continue;
+      const from=positions.get(id),to=positions.get(target);
+      const line=document.createElementNS(svgNS,'line');
+      for(const [key,value] of Object.entries({x1:from.x,y1:from.y,x2:to.x,y2:to.y}))line.setAttribute(key,value);
+      svg.append(line);
+    }
+    atlasButtons=new Map();
+    const cards=rooms.map(room=>{
+      const card=node('button',undefined,'atlas-room');
+      card.type='button';
+      const point=positions.get(room.id);
+      card.style.left=point.x-86+'px';
+      card.style.top=point.y-26+'px';
+      card.append(node('span',room.name));
+      const badge=node('span',undefined,'atlas-count');
+      const icon=document.createElementNS(svgNS,'svg');
+      icon.setAttribute('viewBox','0 0 24 24');
+      icon.setAttribute('aria-hidden','true');
+      const shape=document.createElementNS(svgNS,'path');
+      shape.setAttribute('d','M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-5 0-8 2.4-8 5v1h16v-1c0-2.6-3-5-8-5Z');
+      icon.append(shape);
+      const count=node('span');
+      badge.append(icon,count);
+      card.append(badge);
+      card.onclick=()=>{atlasRoom=atlasRoom===room.id?null:room.id;renderMap();};
+      atlasButtons.set(room.id,{card,count,badge});
+      return card;
+    });
+    atlasGraph.replaceChildren(svg,...cards);
+    sizeAtlas();
+  }
+  if(!byId.has(atlasRoom))atlasRoom=null;
+  const presenceSignature=JSON.stringify([state.world_id,state.room.id,state.teacher,atlasRoom,available,
+    online.map(player=>[player.id,atlasPlayerName(player.id),player.room]),byId.get(atlasRoom)]);
+  if(atlasPresenceSignature===presenceSignature)return;
+  atlasPresenceSignature=presenceSignature;
+  for(const [id,{card,count,badge}] of atlasButtons){
+    const total=occupants.get(id)?.length||0;
+    count.textContent=total;
+    badge.hidden=!available;
+    card.classList.toggle('is-here',id===state.room.id);
+    card.setAttribute('aria-pressed',String(id===atlasRoom));
+    card.setAttribute('aria-label',byId.get(id).name+(available?', '+total+(total===1?' player':' players'):'')+(id===state.room.id?', you are here':''));
+  }
+  $('map-online-count').textContent=available?'('+online.length+')':'';
+  $('map-online').replaceChildren(...online.map(player=>node('li',atlasPlayerName(player.id)+(player.id===state.user?' (you)':''))));
+  if(!online.length)$('map-online').append(node('li',available?'Nobody is active.':'Presence is unavailable.'));
+  renderAtlasDetails(byId,occupants,available);
+}
+
+$('map-open').onclick=()=>{
+  $('map-dialog').showModal();
+  atlasRoom=null;
   renderMap();
+  centerAtlas();
 };
+$('map-close').onclick=()=>$('map-dialog').close();
+$('map-zoom-out').onclick=()=>zoomAtlas(1/1.25);
+$('map-zoom-in').onclick=()=>zoomAtlas(1.25);
+$('map-center').onclick=centerAtlas;
+atlasViewport.addEventListener('wheel',event=>{
+  if(event.ctrlKey||event.metaKey)return;
+  event.preventDefault();
+  const bounds=atlasViewport.getBoundingClientRect();
+  zoomAtlas(event.deltaY<0?1.12:1/1.12,event.clientX-bounds.left,event.clientY-bounds.top);
+},{passive:false});
+
+let atlasDrag=null, suppressAtlasClick=false;
+atlasViewport.addEventListener('pointerdown',event=>{
+  if(event.pointerType==='touch'||event.button!==0)return;
+  suppressAtlasClick=false;
+  atlasDrag={id:event.pointerId,x:event.clientX,y:event.clientY,left:atlasViewport.scrollLeft,top:atlasViewport.scrollTop};
+});
+atlasViewport.addEventListener('pointermove',event=>{
+  if(atlasDrag?.id!==event.pointerId)return;
+  const dx=event.clientX-atlasDrag.x,dy=event.clientY-atlasDrag.y;
+  if(!suppressAtlasClick&&Math.hypot(dx,dy)<5)return;
+  suppressAtlasClick=true;
+  atlasViewport.setPointerCapture(event.pointerId);
+  atlasViewport.classList.add('is-dragging');
+  atlasViewport.scrollTo(atlasDrag.left-dx,atlasDrag.top-dy);
+});
+function endAtlasDrag(event){
+  if(atlasDrag?.id!==event.pointerId)return;
+  atlasDrag=null;
+  atlasViewport.classList.remove('is-dragging');
+}
+window.addEventListener('pointerup',endAtlasDrag);
+window.addEventListener('pointercancel',endAtlasDrag);
+atlasViewport.addEventListener('click',event=>{
+  if(!suppressAtlasClick||event.detail===0)return;
+  suppressAtlasClick=false;
+  event.stopPropagation();
+  event.preventDefault();
+},true);
 $('rename-room').onclick=()=>{
   $('rename-name').value=state.room.name;
   $('rename-dialog').showModal();

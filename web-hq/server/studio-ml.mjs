@@ -47,7 +47,7 @@ export function validateDataset(input,fail){
  return {id:input.id,title,mode:input.mode,version:4,engine:input.engine,dim:input.dim,trained:input.trained,classes,neural};
 }
 export async function studioMlDataset({req,url,match,env,user,db,json,fail,body,limit,manages}){
- if(env.STUDIO_ML_PREVIEW!=='1')fail(404,'Machine Learning Studio preview is unavailable.');
+ if(env.STUDIO_ML_PREVIEW!=='1')fail(404,'Teach-A-Machine preview is unavailable.');
  if(!user)fail(401,'Sign in to Web HQ.');
  if(req.headers.get('X-Studio-Account')!==user.id)fail(409,'Your account changed. Reload the studio.');
  const student=user.role==='student';

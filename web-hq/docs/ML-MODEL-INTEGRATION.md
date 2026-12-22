@@ -1,4 +1,4 @@
-# ML Studio - model asset contract (next integration)
+# Teach-A-Machine - model asset contract (next integration)
 The preview saves immutable named groups (version 3) with model ID, mode, trained state, class IDs, names, compact features and JPEG previews. A class dataset export has type studio-ml-class; a trained model export has type studio-ml-model. No raw audio is saved. Reopening a trained group rebuilds the nearest-neighbour model locally. Model downloads contain example feature vectors, not sample images.
 
 ## Planned Web HQ connection

@@ -142,7 +142,7 @@ export async function api(req,env){
    return json({user:user?safeUser(user):null,available});
   }
   if(path==='/api/studio/ml/access'){
-   if(env.STUDIO_ML_PREVIEW!=='1')fail(404,'Machine Learning Studio preview is unavailable.');
+   if(env.STUDIO_ML_PREVIEW!=='1')fail(404,'Teach-A-Machine preview is unavailable.');
    if(req.method!=='GET')fail(405,'Method not allowed.');
    if(!user)return json({id:null,name:'Guest',role:'guest'});
    if(['teacher','admin'].includes(user.role)){

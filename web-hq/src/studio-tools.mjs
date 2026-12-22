@@ -4,5 +4,5 @@ export const studioTools = {
   topbot: {label: 'TopBot', capabilities: ['save', 'print', 'ai']},
   lab3d: {label: '3D Lab', capabilities: ['save', 'image', 'ai', 'tripo', 'print']},
   sundial: {label: 'Sundial', capabilities: ['play', 'ai']},
-  ml: {label: 'Machine Learning Studio', capabilities: ['save', 'share', 'camera', 'microphone']}
+  ml: {label: 'Teach-A-Machine', capabilities: ['save', 'share', 'camera', 'microphone']}
 };
