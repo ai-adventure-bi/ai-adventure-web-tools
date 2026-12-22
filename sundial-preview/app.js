@@ -219,39 +219,101 @@ const atlasCanvas=$('map-canvas');
 const svgNS='http://www.w3.org/2000/svg';
 const atlasPitch={x:216,y:108};
 let atlasScale=1, atlasSize={width:0,height:0}, atlasRoom=null;
-let atlasPositions=new Map(), atlasButtons=new Map(), atlasLayoutSignature='', atlasPresenceSignature='';
+let atlasPositions=new Map(), atlasButtons=new Map(), atlasEdges=[], atlasLayoutSignature='', atlasPresenceSignature='';
+
+function atlasStartingRoom(room){
+  return room.id.endsWith('-home') && room.id===room.owner+'-home';
+}
 
 function atlasLayout(rooms){
   const adjacency=new Map(rooms.map(room=>[room.id,new Set()]));
-  for(const room of rooms){
-    for(const exit of room.exits){
-      if(exit.id===room.id||!adjacency.has(exit.id))continue;
-      adjacency.get(room.id).add(exit.id);
-      adjacency.get(exit.id).add(room.id);
-    }
+  for(const room of rooms)for(const {id} of room.exits){
+    if(id===room.id||!adjacency.has(id))continue;
+    adjacency.get(room.id).add(id);
+    adjacency.get(id).add(room.id);
   }
-  const visited=new Set(), rows=[];
-  for(const root of rooms){
-    if(visited.has(root.id))continue;
-    visited.add(root.id);
-    let level=[root.id];
-    while(level.length){
-      rows.push(level);
-      const next=[];
-      for(const id of level)for(const neighbor of adjacency.get(id)){
-        if(visited.has(neighbor))continue;
-        visited.add(neighbor);
-        next.push(neighbor);
+  const points=new Map(), occupied=new Set(), fixed=new Set();
+  const key=({x,y})=>x+','+y;
+  const place=(id,point)=>{points.set(id,point);occupied.add(key(point));};
+  const hall=adjacency.has('hall');
+  const neighbors=adjacency.get('hall')||new Set();
+  const seeds=rooms.filter(room=>neighbors.has(room.id)&&room.id!=='courtyard');
+  const grow=[];
+  if(hall){place('hall',{x:0,y:0});fixed.add('hall');}
+  if(neighbors.has('courtyard')){
+    place('courtyard',{x:0,y:-1});fixed.add('courtyard');
+    grow.push({id:'courtyard',side:-1});
+  }
+  const sides=new Map(grow.map(({id,side})=>[id,side]));
+  seeds.forEach((room,i)=>{
+    const x=i===0?0:Math.ceil(i/2)*(i%2?-1:1);
+    place(room.id,{x,y:1});fixed.add(room.id);
+    sides.set(room.id,1);
+    grow.push({id:room.id,side:1});
+  });
+  const distance=(a,b)=>Math.hypot((a.x-b.x)*atlasPitch.x,(a.y-b.y)*atlasPitch.y);
+  function nearest(id,parent,side){
+    const links=[...adjacency.get(id)].map(link=>points.get(link)).filter(Boolean);
+    for(let radius=1;;radius++){
+      let best=null, bestCost=Infinity;
+      for(let dx=-radius;dx<=radius;dx++)for(let dy=-radius;dy<=radius;dy++){
+        if(Math.max(Math.abs(dx),Math.abs(dy))!==radius)continue;
+        const point={x:parent.x+dx,y:parent.y+dy};
+        if((side&&point.y*side<1)||occupied.has(key(point)))continue;
+        const cost=links.reduce((sum,other)=>sum+distance(point,other),0)+distance(point,parent)*.15;
+        if(cost<bestCost){best=point;bestCost=cost;}
       }
-      level=next;
+      if(best)return best;
     }
   }
-  const columns=rows.reduce((max,row)=>Math.max(max,row.length),1);
-  const positions=new Map();
-  rows.forEach((row,y)=>row.forEach((id,x)=>positions.set(id,{
-    x:atlasPitch.x*(x+(columns-row.length)/2+.5),y:atlasPitch.y*(y+.5)
-  })));
-  return {positions,adjacency,width:columns*atlasPitch.x,height:Math.max(1,rows.length)*atlasPitch.y};
+  function expand(){
+    for(let i=0;i<grow.length;i++){
+      const {id,side}=grow[i];
+      for(const neighbor of adjacency.get(id)){
+        if(points.has(neighbor))continue;
+        place(neighbor,nearest(neighbor,points.get(id),side));
+        sides.set(neighbor,side);
+        grow.push({id:neighbor,side});
+      }
+    }
+    grow.length=0;
+  }
+  expand();
+  let right=[...points.values()].reduce((max,p)=>Math.max(max,p.x),-3);
+  for(const room of rooms){
+    if(points.has(room.id))continue;
+    const x=right+3;
+    place(room.id,{x,y:0});fixed.add(room.id);
+    grow.push({id:room.id,side:0});
+    expand();
+    right=[...points.values()].reduce((max,p)=>Math.max(max,p.x),x);
+  }
+  // Shorten actual edges, including loops, without putting two cards in one cell.
+  for(let pass=0;pass<8;pass++){
+    for(const [id,point] of points){
+      if(fixed.has(id))continue;
+      const side=sides.get(id);
+      const links=[...adjacency.get(id)].map(link=>points.get(link));
+      const score=p=>links.reduce((sum,other)=>sum+distance(p,other),0);
+      let best=point,cost=score(point);
+      for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+        const next={x:point.x+dx,y:point.y+dy};
+        if(occupied.has(key(next))||(side&&next.y*side<1))continue;
+        const nextCost=score(next);
+        if(nextCost<cost){best=next;cost=nextCost;}
+      }
+      if(best!==point){occupied.delete(key(point));place(id,best);}
+    }
+  }
+  let minX=0,minY=0,maxX=0,maxY=0;
+  for(const {x,y} of points.values()){
+    minX=Math.min(minX,x);minY=Math.min(minY,y);
+    maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);
+  }
+  const positions=new Map([...points].map(([id,{x,y}])=>[id,{
+    x:(x-minX+.5)*atlasPitch.x,y:(y-minY+.5)*atlasPitch.y
+  }]));
+  return {positions,adjacency,width:(maxX-minX+1)*atlasPitch.x,height:(maxY-minY+1)*atlasPitch.y};
 }
 
 function sizeAtlas(){
@@ -266,8 +328,8 @@ function zoomAtlas(factor,x=atlasViewport.clientWidth/2,y=atlasViewport.clientHe
   sizeAtlas();
   atlasViewport.scrollTo(left*atlasScale-x,top*atlasScale-y);
 }
-function centerAtlas(){
-  const point=atlasPositions.get(state?.room.id);
+function centerAtlas(id=state?.room.id){
+  const point=atlasPositions.get(id);
   if(point)atlasViewport.scrollTo(point.x*atlasScale-atlasViewport.clientWidth/2,
     point.y*atlasScale-atlasViewport.clientHeight/2);
 }
@@ -290,7 +352,13 @@ function renderAtlasDetails(rooms,occupants,available){
   if(room.exits.length){
     const exits=node('p','Connected rooms');
     const list=node('ul');
-    for(const exit of room.exits)list.append(node('li',exit.name));
+    for(const exit of room.exits){
+      const row=node('li');
+      const jump=node('button',exit.name,'atlas-jump');
+      jump.type='button';jump.disabled=!rooms.has(exit.id);
+      jump.onclick=()=>{atlasRoom=exit.id;renderMap();centerAtlas(exit.id);atlasButtons.get(exit.id)?.card.focus({preventScroll:true});};
+      row.append(jump);list.append(row);
+    }
     details.append(exits,list);
   }
   if(room.geography){
@@ -340,17 +408,20 @@ function renderMap(){
     svg.setAttribute('width',width);
     svg.setAttribute('height',height);
     svg.setAttribute('aria-hidden','true');
+    atlasEdges=[];
     for(const [id,neighbors] of adjacency)for(const target of neighbors){
       if(id>=target)continue;
       const from=positions.get(id),to=positions.get(target);
       const line=document.createElementNS(svgNS,'line');
       for(const [key,value] of Object.entries({x1:from.x,y1:from.y,x2:to.x,y2:to.y}))line.setAttribute(key,value);
-      svg.append(line);
+      svg.append(line);atlasEdges.push({id,target,line});
     }
     atlasButtons=new Map();
     const cards=rooms.map(room=>{
       const card=node('button',undefined,'atlas-room');
       card.type='button';
+      card.classList.toggle('atlas-hall',room.id==='hall');
+      card.classList.toggle('atlas-home',atlasStartingRoom(room));
       const point=positions.get(room.id);
       card.style.left=point.x-86+'px';
       card.style.top=point.y-26+'px';
@@ -373,6 +444,8 @@ function renderMap(){
     sizeAtlas();
   }
   if(!byId.has(atlasRoom))atlasRoom=null;
+  for(const {id,target,line} of atlasEdges)line.classList.toggle('is-highlighted',
+    (atlasRoom||state.room.id)===id||(atlasRoom||state.room.id)===target);
   const presenceSignature=JSON.stringify([state.world_id,state.room.id,state.teacher,atlasRoom,available,
     online.map(player=>[player.id,atlasPlayerName(player.id),player.room]),byId.get(atlasRoom)]);
   if(atlasPresenceSignature===presenceSignature)return;
@@ -400,7 +473,7 @@ $('map-open').onclick=()=>{
 $('map-close').onclick=()=>$('map-dialog').close();
 $('map-zoom-out').onclick=()=>zoomAtlas(1/1.25);
 $('map-zoom-in').onclick=()=>zoomAtlas(1.25);
-$('map-center').onclick=centerAtlas;
+$('map-center').onclick=()=>{atlasRoom=state.room.id;renderMap();centerAtlas();};
 atlasViewport.addEventListener('wheel',event=>{
   if(event.ctrlKey||event.metaKey)return;
   event.preventDefault();
