@@ -6,6 +6,7 @@ const labels = {pending:'Awaiting review',approved:'Approved',rejected:'Rejected
 async function jsonRequest(url,data) {
   const response = await fetch(url,{
     method:data ? 'POST' : 'GET',
+    cache:'no-store',
     headers:data ? {'content-type':'application/json'} : undefined,
     body:data ? JSON.stringify(data) : undefined,
     signal:AbortSignal.timeout(30000)
@@ -269,31 +270,39 @@ export async function mountAccountImageReview({openGenerated}={}) {
     syncPage();
   }
 
+  let accessRequest=0;
   async function syncAccess(){
-  try {
-    const mode = await jsonRequest(studioApi+'/studio/lab3d?status=1');
-    if (!mode.enabled || !mode.signedIn) return;
-    student = mode.student;
-    generationEnabled = mode.generationEnabled;
-    creditPanel.hidden = !generationEnabled;
-    teacherButton.hidden=student;
-    form.hidden = !student;
-    classPicker.closest('label').hidden = student;
-    if(student)panel.hidden=false;
-    await run(async () => {
-      if (!student) {
-        const {classes} = await jsonRequest(studioApi+'/me');
-        classPicker.replaceChildren();
-        for (const classroom of classes) classPicker.add(new Option(classroom.name,classroom.id));
-        if(!panel.querySelector('.studio-class-list'))classroomCards({panel,classroom:classPicker,classes,onSelect:()=>run(refreshPanel),action:'View approvals & credits'});
-        mountStaffPage();
-        return;
+    const request=++accessRequest;
+    try {
+      const [{user,classes},mode]=await Promise.all([
+        jsonRequest(studioApi+'/me'),
+        jsonRequest(studioApi+'/studio/lab3d?status=1')
+      ]);
+      if (request!==accessRequest || !mode.enabled || !user) return;
+
+      const staff=user.role==='teacher' || user.role==='admin';
+      student=user.role==='student';
+      if (!staff && !student) return;
+      generationEnabled=mode.generationEnabled;
+      creditPanel.hidden=!generationEnabled;
+      form.hidden=staff;
+      classPicker.closest('label').hidden=student;
+
+      if (staff) {
+        if (!staffPage) {
+          classPicker.replaceChildren(...classes.map(classroom=>new Option(classroom.name,classroom.id)));
+          classroomCards({panel,classroom:classPicker,classes,onSelect:()=>run(refreshPanel),action:'View approvals & credits'});
+          mountStaffPage();
+        }
+        teacherButton.hidden=false;
+      } else {
+        teacherButton.hidden=true;
+        panel.hidden=false;
+        await run(refreshPanel);
       }
-      await refreshPanel();
-    });
-  } catch {
-    // Account review is optional for the standalone Workshop.
-  }
+    } catch {
+      // A signed-out visitor can still use the standalone Workshop.
+    }
   }
   window.addEventListener('studio-login',()=>void syncAccess());
   await syncAccess();
