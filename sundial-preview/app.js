@@ -413,7 +413,7 @@ function renderAtlasDetails(rooms,occupants,available){
     details.append(list);
   }else details.append(node('p',available?'No players here.':'Room presence is unavailable.'));
   if(room.exits.length){
-    const exits=node('p','Connected rooms');
+    const exits=node('p','Exits from this room');
     const list=node('ul');
     for(const exit of room.exits){
       const row=node('li');
@@ -499,6 +499,18 @@ function renderMap(){
         line.style.stroke=fromColour||toColour;
       }
       svg.append(line);atlasEdges.push({id,target,line});
+      const outward=byId.get(id).exits.some(exit=>exit.id===target);
+      const inward=byId.get(target).exits.some(exit=>exit.id===id);
+      if(outward!==inward){
+        const start=outward?from:to, end=outward?to:from;
+        const x=(start.x+end.x)/2,y=(start.y+end.y)/2;
+        const angle=Math.atan2(end.y-start.y,end.x-start.x)*180/Math.PI;
+        const arrow=document.createElementNS(svgNS,'polygon');
+        arrow.setAttribute('points','9,0 -6,-5 -6,5');
+        arrow.setAttribute('transform','translate('+x+' '+y+') rotate('+angle+')');
+        arrow.style.fill=(outward?toColour||fromColour:fromColour||toColour)||'var(--green)';
+        svg.append(arrow);
+      }
     }
     atlasButtons=new Map();
     const cards=rooms.map(room=>{
