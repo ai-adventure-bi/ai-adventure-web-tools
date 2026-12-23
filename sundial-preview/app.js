@@ -622,25 +622,38 @@ $('rename-form').onsubmit=event=>{
 };
 oracleButton.onclick=()=>send('consult the oracle');
 let questSignature;
-function prepareUse(name) {
+function prepareUse(prefix) {
   const command=$('command');
-  command.value='use '+name;
+  command.value=prefix.trimEnd()+' ';
   command.focus();
   command.setSelectionRange(command.value.length,command.value.length);
 }
 
 function renderMagic(magic, roomId, community) {
   if (!magic) return;
-  $('magic-status').replaceChildren(node('div','∞  Everlasting Craft'));
+  const craft = node('div', '∞  Everlasting Craft ');
+  const craftUse = node('button', 'Use');
+  craftUse.type = 'button';
+  craftUse.setAttribute('aria-label', 'Use Everlasting Craft');
+  craftUse.onclick = () => prepareUse('use magic to make a ');
+  craft.append(craftUse);
+  $('magic-status').replaceChildren(craft);
   if (magic.wisdom) {
-    const wisdom=node('div','Regal Wisdom ');
-    wisdom.append(button('Reveal a quest clue','seek wisdom'));
+    const wisdom = node('div', 'Regal Wisdom ');
+    const use = node('button', 'Use');
+    use.type = 'button';
+    use.setAttribute('aria-label', 'Use Regal Wisdom');
+    use.onclick = () => prepareUse('seek wisdom');
+    wisdom.append(use);
     $('magic-status').append(wisdom);
   }
   for (const power of magic.powers || []) {
-    const row=node('div',power.name+' ');
-    const use=node('button','Use');
-    use.onclick=()=>prepareUse(power.name);
+    const row = node('div', power.name + ' ');
+    const use = node('button', 'Use');
+    use.type = 'button';
+    use.setAttribute('aria-label', 'Use ' + power.name);
+    if (power.use) use.title = power.use;
+    use.onclick = () => prepareUse(power.prompt_start || 'use ' + power.name + ' to ');
     row.append(use);
     $('magic-status').append(row);
   }
