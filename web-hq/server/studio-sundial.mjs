@@ -42,7 +42,8 @@ export async function studioSundial({req, match, env, user, db, json, fail, body
     if(typeof input?.id!=='string'||typeof input?.command!=='string')fail(400,'Enter a Sundial command.');
     const command=input.command.trim().replace(/^story\s+/i,'');
     if(!command || command.length>2000)fail(400,'Enter an action of up to 2000 characters.');
-    story=env.STUDIO_SUNDIAL_STORY==='1'&&!!user.key_saved;
+    const speech=/^say\s+\S/i.test(command) || /^(?:hello|hi|hey)(?:,?\s+[\p{L}\p{N}_][\p{L}\p{N}_ -]{0,49})?[.!?]*$/iu.test(command);
+    story=!speech&&env.STUDIO_SUNDIAL_STORY==='1'&&!!user.key_saved;
     if(story){
       try{await requireStudentCapability(db,user,'sundial','ai',fail);}
       catch(error){if(error.status!==403)throw error;story=false;}
