@@ -637,7 +637,13 @@ function renderMagic(magic, roomId, community) {
   craftUse.setAttribute('aria-label', 'Use Everlasting Craft');
   craftUse.onclick = () => prepareUse('use magic to make a ');
   craft.append(craftUse);
-  $('magic-status').replaceChildren(craft);
+  const makeItSo = node('div', '∞  Make It So ');
+  const makeItSoUse = node('button', 'Use');
+  makeItSoUse.type = 'button';
+  makeItSoUse.setAttribute('aria-label', 'Use Make It So');
+  makeItSoUse.onclick = () => prepareUse('Make it so... ');
+  makeItSo.append(makeItSoUse);
+  $('magic-status').replaceChildren(craft, makeItSo);
   if (magic.wisdom) {
     const wisdom = node('div', 'Regal Wisdom ');
     const use = node('button', 'Use');
