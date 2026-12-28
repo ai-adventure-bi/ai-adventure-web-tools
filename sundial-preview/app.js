@@ -34,6 +34,7 @@ async function api(path,body){const r=await fetch(path==='logout'?'/web-hq/api/l
 function showLogin(){if(stream)stream.close();stream=null;$('login').hidden=false;$('world').hidden=true;$('logout').hidden=true;$('connection').textContent='Sign in to explore';state=null;$('staff-world').hidden=true;currentRoom=null;welcomeText=null;questSignature=undefined;$('admin-link').hidden=true;$('class-link').hidden=true;$('account-name').hidden=true;seen.clear();$('story').replaceChildren()}
 function button(text,command,displayCommand){const b=node('button',text);b.type='button';b.onclick=()=>send(command,displayCommand);return b}
 function render(s,suppressArrival=false){state=s;
+ $('preset-chat').hidden=!s.chat_presets;
  for(const control of $('story').querySelectorAll('[data-quest-offer]')){
   const offer=s.community_quests?.find(q=>q.id===control.dataset.questOffer);
   control.hidden=control.dataset.claim==='true' ? offer?.status!=='active'||!offer.ready||!offer.can_claim : offer?.status!=='open'||!offer.can_accept;
@@ -204,6 +205,24 @@ $('return-world').onclick=async()=>{
 };
 $('command-form').onsubmit=e=>{e.preventDefault();const command=$('command').value.trim();if(command)send(command)};
 $('help').onclick=()=>send('help');
+$('preset-chat').onclick=()=>{
+ const groups=Object.entries(state?.chat_presets||{});
+ $('preset-groups').replaceChildren(...groups.map(([label,phrases])=>{
+  const group=node('details');
+  group.append(node('summary',label));
+  for(const [id,text] of Object.entries(phrases)){
+   const option=node('button',text);
+   option.type='button';
+   option.onclick=()=>{
+    $('preset-dialog').close();
+    send('chat preset '+id,null);
+   };
+   group.append(option);
+  }
+  return group;
+ }));
+ $('preset-dialog').showModal();
+};
 let privacyChoice=null;
 function requestPrivacy(target){
  if(!state?.room.can_toggle)return;
@@ -678,7 +697,13 @@ function renderMagic(magic, roomId, community) {
   craftUse.setAttribute('aria-label', 'Use Everlasting Craft');
   craftUse.onclick = () => prepareUse('use magic to make a ');
   craft.append(craftUse);
-  $('magic-status').replaceChildren(craft);
+  const makeItSo=node('div','∞  Make It So ');
+  const makeItSoUse=node('button','Use');
+  makeItSoUse.type='button';
+  makeItSoUse.setAttribute('aria-label','Use Make It So');
+  makeItSoUse.onclick=()=>prepareUse('Make it so... ');
+  makeItSo.append(makeItSoUse);
+  $('magic-status').replaceChildren(craft,makeItSo);
   if (magic.wisdom) {
     const wisdom = node('div', 'Regal Wisdom ');
     const use = node('button', 'Use');
