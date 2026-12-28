@@ -174,3 +174,30 @@ main.roster-page { display:block; width:min(1180px,calc(100% - 48px)); max-width
 .admin-map-actions button{flex:1 1 140px;min-height:52px}
 .atlas-admin-controls{display:grid;gap:.5rem;margin-top:.75rem}
 #map-feedback:empty{display:none}
+
+.chat-composer{display:flex;gap:8px;align-items:stretch}
+.chat-composer #command-form{flex:1;min-width:0;margin:0}
+.chat-composer .command-wrap{height:100%}
+#preset-chat{flex:none;padding:0 14px;border:1px solid var(--gold);border-radius:5px;color:var(--gold);font-size:13px;font-weight:700;background:var(--panel)}
+#preset-chat:hover,#preset-chat:focus-visible{background:var(--gold);color:var(--bg)}
+#story .entry{white-space:pre-line}
+
+#preset-dialog{width:min(720px,calc(100% - 24px));max-width:none;max-height:calc(100dvh - 24px);padding:16px;margin:auto auto min(9vh,72px);border-color:var(--gold)}
+#preset-dialog::backdrop{background:#0006}
+.preset-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.preset-heading h2{margin:0;font-size:21px}
+#preset-groups{display:flex;align-items:flex-start;gap:10px}
+.preset-column{flex:1;min-width:0;display:grid;gap:7px;padding:9px;border:1px solid var(--line);border-radius:7px;background:var(--bg)}
+.preset-column h3{margin:2px 2px 4px;color:var(--gold);font-size:15px}
+#preset-dialog button{min-height:44px;margin:0;font-size:15px}
+#preset-dialog .preset-option,#preset-dialog .preset-back{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;padding:8px 10px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
+#preset-dialog .preset-option:hover,#preset-dialog .preset-option[aria-expanded="true"]{border-color:var(--gold);background:#343427;color:var(--gold)}
+#preset-dialog button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.preset-arrow{font-size:22px;line-height:1;color:var(--gold)}
+#preset-dialog .preset-message{border-color:#75684d}
+#preset-dialog .preset-back{display:none}
+@media(max-width:600px){
+ #preset-dialog{padding:12px;margin:auto auto 12px}
+ .preset-column:not(.is-current){display:none}
+ #preset-dialog .preset-back{display:flex;color:var(--gold)}
+}

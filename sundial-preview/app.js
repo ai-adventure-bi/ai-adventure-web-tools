@@ -205,23 +205,71 @@ $('return-world').onclick=async()=>{
 };
 $('command-form').onsubmit=e=>{e.preventDefault();const command=$('command').value.trim();if(command)send(command)};
 $('help').onclick=()=>send('help');
+const chatBranches={
+ Greetings:{'Say hello':['hello','welcome'],'Say goodbye':['bye']},
+ Explore:{'Go together':['follow','together','wait'],'Look around':['look']},
+ Help:{'Ask or offer help':['help','help_you'],'Say thanks':['thanks']},
+ Replies:{'Answer a question':['yes','no','unsure'],'Ready to go':['ready']},
+ Cheers:{'Celebrate':['nice','fun'],'Make it right':['oops','sorry']}
+};
+function presetTree(presets){
+ return Object.entries(presets).map(([label,phrases])=>{
+  const leaves=Object.entries(phrases).map(([id,label])=>({id,label}));
+  const grouped=new Set();
+  const children=Object.entries(chatBranches[label]||{}).flatMap(([name,ids])=>{
+   const matches=leaves.filter(item=>ids.includes(item.id));
+   if(matches.length<2)return [];
+   matches.forEach(item=>grouped.add(item.id));
+   return [{label:name,children:matches}];
+  });
+  return {label,children:[...children,...leaves.filter(item=>!grouped.has(item.id))]};
+ });
+}
 $('preset-chat').onclick=()=>{
- const groups=Object.entries(state?.chat_presets||{});
- $('preset-groups').replaceChildren(...groups.map(([label,phrases])=>{
-  const group=node('details');
-  group.append(node('summary',label));
-  for(const [id,text] of Object.entries(phrases)){
-   const option=node('button',text);
-   option.type='button';
-   option.onclick=()=>{
-    $('preset-dialog').close();
-    send('chat preset '+id,null);
-   };
-   group.append(option);
-  }
-  return group;
- }));
- $('preset-dialog').showModal();
+ const dialog=$('preset-dialog');
+ const groups=$('preset-groups');
+ const root=presetTree(state?.chat_presets||{});
+ let path=[];
+ function draw(focusDepth=null,focusLabel=null){
+  const columns=[{label:'Topics',children:root},...path];
+  groups.replaceChildren(...columns.map((column,depth)=>{
+   const panel=node('section',undefined,'preset-column');
+   panel.setAttribute('aria-label',column.label);
+   panel.classList.toggle('is-current',depth===path.length);
+   panel.append(node('h3',column.label));
+   if(depth){
+    const back=node('button','‹ Back','preset-back');
+    back.type='button';
+    back.onclick=()=>{const previous=path[depth-1];path=path.slice(0,depth-1);draw(depth-1,previous.label);};
+    panel.append(back);
+   }
+   for(const item of column.children){
+    const option=node('button',undefined,'preset-option');
+    option.type='button';
+    option.append(node('span',item.label));
+    if(item.children){
+     option.setAttribute('aria-expanded',String(path[depth]===item));
+     const arrow=node('span','›','preset-arrow');
+     arrow.setAttribute('aria-hidden','true');
+     option.append(arrow);
+     option.onclick=()=>{
+      path=path[depth]===item?path.slice(0,depth):[...path.slice(0,depth),item];
+      draw(path.length,path.length===depth?item.label:null);
+     };
+    }else{
+     option.classList.add('preset-message');
+     option.onclick=()=>{dialog.close();send('chat preset '+item.id,null);};
+    }
+    if(depth===focusDepth&&(!focusLabel||item.label===focusLabel))option.dataset.focus='true';
+    panel.append(option);
+   }
+   return panel;
+  }));
+  groups.querySelector('[data-focus]')?.focus();
+ }
+ draw();
+ dialog.showModal();
+ groups.querySelector('.preset-option')?.focus();
 };
 let privacyChoice=null;
 function requestPrivacy(target){
