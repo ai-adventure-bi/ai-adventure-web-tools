@@ -1,10 +1,20 @@
 const categoryLabels={clothes:'Clothes',items:'Items',weapons:'Weapons',food:'Food',paper:'Paper and maps',magic:'Magic'};
 function categorySymbol(category){
- const paths={clothes:'M8 3 4 5 1 9 5 12 7 9v12h10V9l2 3 4-3-3-4-4-2c0 4-8 4-8 0Z',items:'M4 7h16v14H4ZM8 7V3h8v4',weapons:'m5 20 3-3m-4-4 7 7m-3-6L18 3h3v3L11 17',food:'M12 7C2 0 1 15 7 20c3 3 4 0 5 0s3 3 6 0C24 15 22 0 12 7Zm0 0V2m0 3 5-3',paper:'M4 3h11l5 5v13H4Zm11 0v6h5M8 13h8M8 17h5',magic:'m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3Z'};
+ const paths={clothes:'M8 3 4 5 1 9 5 12 7 9v12h10V9l2 3 4-3-3-4-4-2c0 4-8 4-8 0Z',items:'M4 7h16v14H4ZM8 7V3h8v4',weapons:'m5 20 3-3m-4-4 7 7m-3-6L18 3h3v3L11 17',food:'M12 7C2 0 1 15 7 20c3 3 4 0 5 0s3 3 6 0C24 15 22 0 12 7Zm0 0V2m0 3 5-3',paper:'M4 3h11l5 5v13H4Zm11 0v6h5M8 13h8M8 17h5',powers:'M12 5v14M5 12h14M8 8l8 8m0-8-8 8M20 2v5m-2.5-2.5h5',magic:'m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3Z'};
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
  const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',paths[category]||paths.items);svg.append(path);return svg;
 }
 const $=id=>document.getElementById(id);
+for(const [id,icon] of [['powers-icon','powers'],['inventory-icon','items'],['quests-icon','paper']]){
+ $(id).append(categorySymbol(icon));
+}
+function filterInventory(){
+ const search=$('inventory-search').value.toLocaleLowerCase().trim();
+ const tiles=[...$('inventory').querySelectorAll('.inventory-tile')];
+ for(const tile of tiles)tile.hidden=!tile.dataset.search.includes(search);
+ $('inventory-no-match').hidden=!tiles.length||tiles.some(tile=>!tile.hidden);
+}
+$('inventory-search').addEventListener('input',filterInventory);
 const oracleButton=$('consult-oracle');
 const pageParams=new URLSearchParams(location.search);
 let classId=pageParams.get('class');
@@ -63,6 +73,7 @@ function render(s,suppressArrival=false){state=s;
  $('inventory').replaceChildren(...s.inventory.map(object=>{
    const category=object.properties.inventory_category||'items';
    const row=node('div',undefined,'object inventory-tile');
+   row.dataset.search=(object.name+' '+(categoryLabels[category]||category)).toLocaleLowerCase();
    row.dataset.item=object.id;row.classList.toggle('is-open',expandedInventory.has(object.id));
    const heading=node('button',undefined,'tile-heading');heading.type='button';
    heading.setAttribute('aria-expanded',String(expandedInventory.has(object.id)));
@@ -92,8 +103,10 @@ function render(s,suppressArrival=false){state=s;
    return row;
  }));
  $('inventory').scrollTop=inventoryScroll;
+ $('inventory-count').textContent=s.inventory.length;
+ filterInventory();
  if (!s.inventory.length) $('inventory').append(node('p','Empty','empty'));
- const residents=s.objects.filter(obj=>obj.properties?.living);
+ const residents=s.objects.filter(obj=>(obj.properties?.living||obj.properties?.speaks)&&obj.properties?.speaks!==false);
  $('residents-panel').hidden=!residents.length;
  $('residents').replaceChildren(...residents.map(obj=>{
   const row=node('div',undefined,'quest');
@@ -218,6 +231,7 @@ const atlasGraph=$('map-graph');
 const atlasCanvas=$('map-canvas');
 const svgNS='http://www.w3.org/2000/svg';
 const atlasPitch={x:216,y:108};
+let adminMapMode=null, renderAdminRoom=null;
 let atlasScale=1, atlasSize={width:0,height:0}, atlasRoom=null;
 let atlasPositions=new Map(), atlasButtons=new Map(), atlasEdges=[], atlasLayoutSignature='', atlasPresenceSignature='';
 
@@ -406,6 +420,28 @@ function renderAtlasDetails(rooms,occupants,available){
     if(colour)creator.style.setProperty('--atlas-owner',colour);
     details.append(creator);
   }
+  if(adminMapMode){
+    renderAdminRoom(details,room);
+    return;
+  }
+  const pinned=state.map_pins?.includes(room.id);
+  const pin=node('button',pinned?'Remove pin':'Pin this room');
+  pin.type='button';pin.setAttribute('aria-pressed',String(Boolean(pinned)));
+  pin.onclick=async()=>{
+    pin.disabled=true;
+    try{
+      const result=await api('command',{id:crypto.randomUUID(),command:'map '+(pinned?'unpin ':'pin ')+room.id});
+      if(!result.ok)throw new Error(result.text);
+      const snapshot=await api('state');
+      if(state?.world_id===snapshot.world_id&&state.user===snapshot.user){
+        state={...state,map_pins:snapshot.map_pins};
+        if($('map-dialog').open)renderMap();
+      }
+      $('map-feedback').textContent=result.text;
+    }catch(error){$('map-feedback').textContent=error.message;}
+    finally{pin.disabled=false;}
+  };
+  details.append(pin);
   const players=occupants.get(room.id)||[];
   if(players.length){
     const list=node('ul');
@@ -536,9 +572,10 @@ function renderMap(){
       icon.append(shape);
       const count=node('span');
       badge.append(icon,count);
-      card.append(badge);
+      const pin=node('span','◆','atlas-pin');pin.hidden=true;pin.setAttribute('aria-hidden','true');
+      card.append(badge,pin);
       card.onclick=()=>{atlasRoom=atlasRoom===room.id?null:room.id;renderMap();};
-      atlasButtons.set(room.id,{card,count,badge});
+      atlasButtons.set(room.id,{card,count,badge,pin});
       return card;
     });
     atlasGraph.replaceChildren(svg,...cards);
@@ -547,17 +584,19 @@ function renderMap(){
   if(!byId.has(atlasRoom))atlasRoom=null;
   for(const {id,target,line} of atlasEdges)line.classList.toggle('is-highlighted',
     (atlasRoom||state.room.id)===id||(atlasRoom||state.room.id)===target);
-  const presenceSignature=JSON.stringify([state.world_id,state.room.id,state.teacher,atlasRoom,available,
+  const presenceSignature=JSON.stringify([state.world_id,state.room.id,state.teacher,atlasRoom,available,adminMapMode,state.map_pins,
     online.map(player=>[player.id,atlasPlayerName(player.id),player.room]),byId.get(atlasRoom)]);
   if(atlasPresenceSignature===presenceSignature)return;
   atlasPresenceSignature=presenceSignature;
-  for(const [id,{card,count,badge}] of atlasButtons){
+  for(const [id,{card,count,badge,pin}] of atlasButtons){
     const total=occupants.get(id)?.length||0;
     count.textContent=total;
     badge.hidden=!available;
+    badge.classList.toggle('is-occupied',total>0);
+    pin.hidden=adminMapMode||!state.map_pins?.includes(id);
     card.classList.toggle('is-here',id===state.room.id);
     card.setAttribute('aria-pressed',String(id===atlasRoom));
-    card.setAttribute('aria-label',byId.get(id).name+(available?', '+total+(total===1?' player':' players'):'')+(id===state.room.id?', you are here':''));
+    card.setAttribute('aria-label',byId.get(id).name+(available?', '+total+(total===1?' player':' players'):'')+(id===state.room.id?', you are here':'')+(!pin.hidden?', pinned':''));
   }
   $('map-online-count').textContent=available?'('+online.length+')':'';
   $('map-online').replaceChildren(...online.map(player=>node('li',atlasPlayerName(player.id)+(player.id===state.user?' (you)':''))));
@@ -566,6 +605,7 @@ function renderMap(){
 }
 
 $('map-open').onclick=()=>{
+  $('map-feedback').textContent='';
   $('map-dialog').showModal();
   atlasRoom=null;
   renderMap();
@@ -575,6 +615,7 @@ $('map-close').onclick=()=>$('map-dialog').close();
 $('map-zoom-out').onclick=()=>zoomAtlas(1/1.25);
 $('map-zoom-in').onclick=()=>zoomAtlas(1.25);
 $('map-center').onclick=()=>{atlasRoom=state.room.id;renderMap();centerAtlas();};
+$('map-dialog').addEventListener('close',()=>{adminMapMode=null;});
 atlasViewport.addEventListener('wheel',event=>{
   if(event.ctrlKey||event.metaKey)return;
   event.preventDefault();
@@ -637,13 +678,7 @@ function renderMagic(magic, roomId, community) {
   craftUse.setAttribute('aria-label', 'Use Everlasting Craft');
   craftUse.onclick = () => prepareUse('use magic to make a ');
   craft.append(craftUse);
-  const makeItSo = node('div', '∞  Make It So ');
-  const makeItSoUse = node('button', 'Use');
-  makeItSoUse.type = 'button';
-  makeItSoUse.setAttribute('aria-label', 'Use Make It So');
-  makeItSoUse.onclick = () => prepareUse('Make it so... ');
-  makeItSo.append(makeItSoUse);
-  $('magic-status').replaceChildren(craft, makeItSo);
+  $('magic-status').replaceChildren(craft);
   if (magic.wisdom) {
     const wisdom = node('div', 'Regal Wisdom ');
     const use = node('button', 'Use');
@@ -668,6 +703,7 @@ function renderMagic(magic, roomId, community) {
   meter.hidden=true;
   meter.replaceChildren();
   const quests = magic.quests || [];
+  $('quests-count').textContent=quests.length;
   const signature = JSON.stringify([quests,community,roomId]);
   if (signature===questSignature) return;
   questSignature=signature;
@@ -815,7 +851,7 @@ if(adminPage)void openWorldAdmin();
 else void loadStaffWorlds().catch(()=>{});
 
 async function openWorldAdmin(){
- const page=$('world-admin'), status=$('world-admin-status'), content=$('world-admin-content');
+ const page=$('world-admin'), status=$('world-admin-status');
  page.hidden=false;document.title='Sundial administration';
  try{
   const me=await loadStaffWorlds();
@@ -837,48 +873,87 @@ async function openWorldAdmin(){
   const {users}=await studioRequest('classes/'+encodeURIComponent(classId)+'/roster');
   $('world-roster').replaceChildren(...users.map(user=>node('li',user.name+(user.disabled?' (archived)':''))));
   if(!users.length)$('world-roster').append(node('li','No pupils in this classroom yet.'));
-  const teleport=$('teleport-student');
   const students=users.filter(user=>!user.disabled);
-  teleport.hidden=!students.length;
-  teleport.elements.student.replaceChildren(...students.map(user=>Object.assign(node('option',user.name),{value:user.id})));
-  teleport.onsubmit=async event=>{
-   event.preventDefault();
-   const submit=teleport.querySelector('button');
-   submit.disabled=true;
-   try{
-    const result=await api('admin-change',{action:'teleport_student',studentId:teleport.elements.student.value,room:teleport.elements.room.value});
-    status.textContent=result.text;
-   }catch(error){status.textContent=error.message;}
-   finally{submit.disabled=false;}
-  };
-  const actions=(room,action,target,label)=>{
-   const b=node('button',label);b.type='button';b.onclick=async()=>{
-    if((action.startsWith('delete')||action==='archive_starting_room')&&!confirm(label+'?'))return;
-    b.disabled=true;
-    try{const result=await api('admin-change',{action,room,target});status.textContent=result.text;await refreshWorld();}
-    catch(error){status.textContent=error.message;b.disabled=false;}
-   };return b;
-  };
-  async function refreshWorld(){
-   const {rooms,quests,archived_rooms=[]}=await api('admin-rooms');
-   const destination=teleport.elements.room, current=destination.value;
-   destination.replaceChildren(...rooms.map(room=>Object.assign(node('option',room.name),{value:room.id})));
-   if(rooms.some(room=>room.id===current))destination.value=current;
-   const open=new Set([...content.querySelectorAll('details[open]')].map(element=>element.dataset.room));
-   content.replaceChildren(...rooms.map(room=>{
-    const section=node('details',undefined,'quest');section.dataset.room=room.id;section.open=open.has(room.id);
-    section.append(node('summary',room.name));
-    const add=(action,label)=>{
-     const b=node('button',label);b.type='button';b.onclick=()=>{const name=prompt(label+' name');if(name?.trim())actions(room.id,action,name.trim(),label).click();};return b;
-    };
-    section.append(add('add_room','Add room'),add('add_object','Add object'));
-    if(room.can_delete)section.append(actions(room.id,'delete_room','','Delete room'));
-    if(me.user.role==='admin'&&room.roster_home)section.append(actions(room.id,'archive_starting_room','','Archive starting room'));
-    for(const object of room.objects||[])section.append(actions(room.id,'delete_object',object.id,'Delete '+object.name));
-    return section;
-   }),...quests.map(quest=>actions('','delete_quest',quest.id,'Delete quest: '+quest.title)),
-   ...(me.user.role==='admin'?archived_rooms.map(room=>actions(room.id,'restore_starting_room','','Restore room: '+room.name)):[]));
+  const studentSelect=$('map-student');
+  $('teleport-student').hidden=!students.length;
+  studentSelect.replaceChildren(...students.map(user=>Object.assign(node('option',user.name),{value:user.id})));
+  function actionButton(label,change,confirmation=false){
+   const control=node('button',label);control.type='button';
+   control.onclick=async()=>{
+    if(confirmation&&!confirm(label+'?'))return;
+    control.disabled=true;
+    try{
+     const result=await api('admin-change',change);
+     status.textContent=result.text;
+     $('map-feedback').textContent=result.text;
+     await refreshWorld();
+    }catch(error){$('map-feedback').textContent=error.message;}
+    finally{control.disabled=false;}
+   };
+   return control;
   }
+  let worldRecords, snapshot;
+  renderAdminRoom=(details,room)=>{
+   if(adminMapMode==='teleport'){
+    details.append(actionButton('Teleport student here',{
+     action:'teleport_student',room:room.id,studentId:studentSelect.value
+    }));
+    return;
+   }
+   const roomRecord=worldRecords.rooms.find(item=>item.id===room.id);
+   if(!roomRecord){
+    details.append(actionButton('Restore starting room',{action:'restore_starting_room',room:room.id}));
+    return;
+   }
+   const controls=node('div',undefined,'atlas-admin-controls');
+   const action=(label,type,target,confirmation)=>actionButton(label,{action:type,room:room.id,target},confirmation);
+   for(const [label,type] of [['Add room','add_room'],['Add object','add_object']]){
+    const add=node('button',label);
+    add.type='button';
+    add.onclick=()=>{const name=prompt(label+' name')?.trim();if(name)action(label,type,name).click();};
+    controls.append(add);
+   }
+   if(roomRecord.can_delete)controls.append(action('Delete room','delete_room','',true));
+   if(me.user.role==='admin'&&roomRecord.roster_home)controls.append(action('Archive starting room','archive_starting_room','',true));
+   for(const item of roomRecord.objects||[])controls.append(action('Delete '+item.name,'delete_object',item.id,true));
+   for(const quest of worldRecords.quests.filter(quest=>quest.start===room.id||quest.room===room.id))
+    controls.append(action('Delete quest: '+quest.title,'delete_quest',quest.id,true));
+   details.append(controls);
+  };
+  studentSelect.onchange=()=>{atlasPresenceSignature='';renderMap();};
+  function renderAdminMap(){
+   const records=worldRecords.rooms;
+   const names=new Map(records.map(room=>[room.id,room.name]));
+   const directory=records.map(room=>({...room,exits:Object.entries(room.exits)
+    .filter(([,id])=>names.has(id)).map(([label,id])=>({id,name:names.get(id)||label}))}));
+   if(adminMapMode==='manage'&&me.user.role==='admin'){
+    for(const room of worldRecords.archived_rooms||[])
+     directory.push({...room,name:room.name+' (archived)',status:'archived',exits:[],created_at:0});
+   }
+   state={...snapshot,directory};
+   atlasPresenceSignature='';
+   renderMap();
+  }
+  async function refreshWorld(){
+   [worldRecords,snapshot]=await Promise.all([api('admin-rooms'),api('state')]);
+   if(adminMapMode)renderAdminMap();
+  }
+  async function openAdminMap(mode){
+   status.textContent='';
+   try{
+    if(!snapshot)await refreshWorld();
+    adminMapMode=mode;
+    atlasRoom=snapshot.room.id;
+    $('map-title').textContent=mode==='teleport'?'Teleport a student':'Rooms and quests';
+    $('map-student-field').hidden=mode!=='teleport';
+    $('map-feedback').textContent='';
+    $('map-dialog').showModal();
+    renderAdminMap();
+    centerAtlas();
+   }catch(error){status.textContent=error.message;}
+  }
+  $('teleport-student').onclick=()=>openAdminMap('teleport');
+  $('manage-world-map').onclick=()=>openAdminMap('manage');
   const history=$('world-history');
   history.ontoggle=async()=>{
    if(!history.open)return;
